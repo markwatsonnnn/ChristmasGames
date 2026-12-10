@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Family Christmas Games</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🎄 Christmas Games</div>
+    <div class="topbar-right">
+      <span id="player-badge" class="badge hidden"></span>
+      <button id="btn-host-toggle" class="btn-ghost" type="button">Host</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- JOIN SCREEN -->
+    <section id="view-join" class="card">
+      <h1>Join the Party</h1>
+      <p class="muted">Enter your name or team name to connect your controller.</p>
+      <input id="input-player-name" type="text" maxlength="24" placeholder="e.g. Uncle Bob / Team Elf" autocomplete="off" />
+      <button id="btn-join" class="btn-primary" type="button">Join Game</button>
+    </section>
+
+    <!-- GUEST CONTROLLER -->
+    <section id="view-guest" class="hidden">
+      <div class="card round-banner">
+        <span id="guest-mode-badge" class="pill">LOBBY</span>
+        <h2 id="guest-round-title">Waiting for Host...</h2>
+        <p id="guest-status-msg" class="status-msg"></p>
+      </div>
+
+      <div id="panel-lobby" class="card center">
+        <div class="big-emoji">🎅📺</div>
+        <p>Eyes on the living room TV! The next round will appear here automatically.</p>
+      </div>
+
+      <div id="panel-buzzer" class="card center hidden">
+        <button id="btn-buzzer" class="buzzer-btn" type="button">BUZZ!</button>
+      </div>
+
+      <div id="panel-trivia" class="card hidden">
+        <label for="input-trivia">Your Answer</label>
+        <textarea id="input-trivia" rows="3" maxlength="200" placeholder="Type your answer..."></textarea>
+        <button id="btn-submit-trivia" class="btn-primary" type="button">Lock In Answer</button>
+      </div>
+      <div id="panel-price" class="card hidden">
+        <label for="input-price">Your Price Guess</label>
+        <input id="input-price" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
+        <button id="btn-submit-price" class="btn-primary" type="button">Submit Guess</button>
+      </div>
+
+      <div id="panel-pictionary" class="card center hidden">
+        <div class="toolbar" id="color-picker">
+          <button type="button" class="swatch active" data-color="#111111" style="background:#111111"></button>
+          <button type="button" class="swatch" data-color="#d62828" style="background:#d62828"></button>
+          <button type="button" class="swatch" data-color="#2b9348" style="background:#2b9348"></button>
+          <button type="button" class="swatch" data-color="#f77f00" style="background:#f77f00"></button>
+          <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
+        </div>
+        <canvas id="sketch-canvas" width="320" height="240"></canvas>
+        <button id="btn-submit-sketch" class="btn-primary" type="button">Send Drawing</button>
+      </div>
+    </section>
+
+    <!-- HOST DASHBOARD -->
+    <section id="view-host" class="hidden">
+      <div class="card">
+        <h2>Host Control Panel</h2>
+        <input id="host-round-title" type="text" placeholder="Round Title (e.g. Round 1: Name That Carol)" />
+        <div id="mode-buttons" class="mode-grid">
+          <button type="button" class="mode-btn active" data-mode="lobby">Lobby</button>
+          <button type="button" class="mode-btn" data-mode="buzzer">Buzzer</button>
+          <button type="button" class="mode-btn" data-mode="trivia">Trivia</button>
+          <button type="button" class="mode-btn" data-mode="price">Price Guess</button>
+          <button type="button" class="mode-btn" data-mode="pictionary">Pictionary</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-start-round" class="btn-primary" type="button">Start / Reset Round</button>
+          <button id="btn-toggle-lock" class="btn-secondary" type="button">Lock</button>
+          <button id="btn-toggle-reveal" class="btn-secondary" type="button">Reveal</button>
+        </div>
+        <div id="host-price-controls" class="price-box hidden">
+          <input id="host-actual-price" type="number" step="0.01" placeholder="Actual Price" />
+          <label class="checkbox-row"><input id="host-under-only" type="checkbox" /> Closest without going over</label>
+          <button id="btn-calc-price" class="btn-primary" type="button">Show Winner</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h3>Live Responses</h3>
+          <span id="host-submission-count" class="pill">0</span>
+        </div>
+        <div id="host-feed" class="feed-list"></div>
+      </div>
+
+      <div class="card">
+        <h3>Family Scoreboard</h3>
+        <div id="host-scoreboard" class="score-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- HOST PIN MODAL -->
+  <div id="modal-pin" class="modal hidden">
+    <div class="card modal-box">
+      <h3>Host PIN</h3>
+      <input id="input-pin" type="password" inputmode="numeric" maxlength="6" placeholder="Enter PIN (default 1225)" />
+      <p id="pin-error" class="error-text hidden">Incorrect PIN</p>
+      <div class="btn-row">
+        <button id="btn-unlock-host" class="btn-primary" type="button">Unlock</button>
+        <button id="btn-close-pin" class="btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

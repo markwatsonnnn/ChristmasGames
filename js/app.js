@@ -1,0 +1,72 @@
+import { getPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
+import { initGuest, renderGuestState } from "./guest.js";
+import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js";
+
+let isHost = sessionStorage.getItem("xmas_is_host") === "1";
+
+function showView(view) {
+  ["view-join", "view-guest", "view-host"].forEach((id) => {
+    document.getElementById(id).classList.toggle("hidden", id !== view);
+  });
+}
+
+function setHostActive(active) {
+  isHost = active;
+  sessionStorage.setItem("xmas_is_host", active ? "1" : "0");
+  document.getElementById("btn-host-toggle").textContent = active ? "Exit Host" : "Host";
+  if (active) {
+    enterHostMode();
+    showView("view-host");
+  } else {
+    exitHostMode();
+    const { name } = getPlayerProfile();
+    showView(name ? "view-guest" : "view-join");
+  }
+}
+
+initGuest();
+initHost();
+
+const profile = getPlayerProfile();
+if (profile.name) {
+  document.getElementById("player-badge").textContent = profile.name;
+  document.getElementById("player-badge").classList.remove("hidden");
+}
+
+if (isHost) setHostActive(true);
+else showView(profile.name ? "view-guest" : "view-join");
+
+document.getElementById("btn-join").addEventListener("click", async () => {
+  const name = document.getElementById("input-player-name").value.trim();
+  if (!name) return;
+  const saved = await registerPlayer(name);
+  document.getElementById("player-badge").textContent = saved.name;
+  document.getElementById("player-badge").classList.remove("hidden");
+  showView("view-guest");
+});
+
+document.getElementById("btn-host-toggle").addEventListener("click", () => {
+  if (isHost) { setHostActive(false); return; }
+  document.getElementById("pin-error").classList.add("hidden");
+  document.getElementById("input-pin").value = "";
+  document.getElementById("modal-pin").classList.remove("hidden");
+});
+
+document.getElementById("btn-close-pin").addEventListener("click", () => {
+  document.getElementById("modal-pin").classList.add("hidden");
+});
+
+document.getElementById("btn-unlock-host").addEventListener("click", () => {
+  const pin = document.getElementById("input-pin").value.trim();
+  if (verifyPin(pin)) {
+    document.getElementById("modal-pin").classList.add("hidden");
+    setHostActive(true);
+  } else {
+    document.getElementById("pin-error").classList.remove("hidden");
+  }
+});
+
+subscribeGameState((state) => {
+  renderGuestState(state);
+  syncHostGameState(state);
+});
