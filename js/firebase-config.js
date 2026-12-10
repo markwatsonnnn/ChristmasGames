@@ -4,7 +4,7 @@ import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.0/firebase
 export const HOST_PIN = "1225";
 
 const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY_HERE",
+  apiKey: "AIzaSyCWZmB7FkAmhjVMUN4XHKfXapN74NNuAPc",
   authDomain: "christmasgames2026.firebaseapp.com",
   projectId: "christmasgames2026",
   storageBucket: "christmasgames2026.firebasestorage.app",
