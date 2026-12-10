@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=5" />
 </head>
 <body>
   <div class="snow-layer" aria-hidden="true">
@@ -56,9 +56,11 @@
     </section>
 
     <section id="view-guest" class="hidden">
-      <div id="guest-round-banner" class="card round-banner hidden">
-        <span id="guest-mode-badge" class="pill">ROUND</span>
-        <h2 id="guest-round-title" class="serif">Waiting for Host...</h2>
+      <div id="guest-round-banner" class="card round-banner compact-banner hidden">
+        <div class="banner-top-row">
+          <span id="guest-mode-badge" class="pill">ROUND</span>
+          <h2 id="guest-round-title" class="serif">Waiting...</h2>
+        </div>
         <p id="guest-status-msg" class="status-msg"></p>
       </div>
 
@@ -110,9 +112,9 @@
             <button type="button" class="swatch" data-color="#b8860b" style="background:#b8860b"></button>
             <span class="tool-sep"></span>
             <div id="size-picker" class="size-group">
-              <button type="button" class="size-btn" data-size="3" aria-label="Fine brush"><span style="width:5px;height:5px"></span></button>
-              <button type="button" class="size-btn active" data-size="7" aria-label="Medium brush"><span style="width:10px;height:10px"></span></button>
-              <button type="button" class="size-btn" data-size="14" aria-label="Thick brush"><span style="width:16px;height:16px"></span></button>
+              <button type="button" class="size-btn" data-size="3" aria-label="Small brush"><i class="dot-s"></i></button>
+              <button type="button" class="size-btn active" data-size="7" aria-label="Medium brush"><i class="dot-m"></i></button>
+              <button type="button" class="size-btn" data-size="15" aria-label="Large brush"><i class="dot-l"></i></button>
             </div>
             <button type="button" id="btn-undo-canvas" class="btn-small">Undo</button>
             <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
@@ -234,6 +236,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=5"></script>
 </body>
 </html>

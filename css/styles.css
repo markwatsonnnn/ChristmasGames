@@ -337,3 +337,37 @@ select {
 #pictionary-artist-view.fullscreen-studio #btn-submit-sketch {
   margin-top: 6px;
 }
+
+.compact-banner { padding: 10px 14px; margin-bottom: 10px; }
+.banner-top-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.banner-top-row .pill { margin-bottom: 0; }
+.banner-top-row h2 { margin: 0; font-size: 1.2rem; color: var(--gold-bright); }
+.status-msg:empty { display: none; }
+
+.size-btn {
+  width: 30px; height: 30px; padding: 0; border-radius: 8px;
+  background: #130b07 !important; border: 1px solid var(--gold-border);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.size-btn.active {
+  background: var(--evergreen-bright) !important; border: 2px solid var(--gold-bright);
+}
+.size-btn i { display: block; border-radius: 50%; background: var(--gold-bright); }
+.dot-s { width: 5px; height: 5px; }
+.dot-m { width: 10px; height: 10px; }
+.dot-l { width: 16px; height: 16px; }
+
+.container:has(.fullscreen-studio) { z-index: 100; }
+#pictionary-artist-view.fullscreen-studio {
+  position: fixed; inset: 0; z-index: 9999;
+  background: radial-gradient(circle at 50% 0%, #331d13 0%, var(--mahogany) 75%);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+#pictionary-artist-view.fullscreen-studio #sketch-canvas {
+  max-width: none;
+  width: min(100%, calc((100dvh - 205px) * 1.3333));
+  height: auto;
+  margin: auto;
+}

@@ -1,5 +1,12 @@
 import { getPlayerProfile, submitResponse } from "./state.js";
 
+const MODE_TITLES = {
+  buzzer: "Speed Buzzer",
+  trivia: "Family Trivia",
+  price: "Price Is Right",
+  pictionary: "Quick Pictionary"
+};
+
 let currentState = null;
 let lastRoundId = null;
 let lastUnlockedAt = null;
@@ -167,8 +174,14 @@ export function renderGuestState(state) {
   }
   if (state.unlockedAt) lastUnlockedAt = state.unlockedAt;
 
-  document.getElementById("guest-mode-badge").textContent = state.mode.toUpperCase();
-  document.getElementById("guest-round-title").textContent = state.roundTitle || "Christmas Round";
+  const badgeEl = document.getElementById("guest-mode-badge");
+  const titleEl = document.getElementById("guest-round-title");
+  const rawTitle = (state.roundTitle || "").trim();
+  const isGenericTitle = !rawTitle || rawTitle.toLowerCase() === state.mode.toLowerCase();
+
+  badgeEl.textContent = state.mode.toUpperCase();
+  badgeEl.classList.toggle("hidden", isGenericTitle);
+  titleEl.textContent = isGenericTitle ? (MODE_TITLES[state.mode] || "Christmas Round") : rawTitle;
 
   updatePanelVisibility(autoExpandArtist);
 
