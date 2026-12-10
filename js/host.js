@@ -10,6 +10,25 @@ let players = [];
 let submissions = [];
 let pendingKickPlayer = null;
 
+function buildRoundPayload(mode, title) {
+  const payload = {
+    mode,
+    roundId: "r_" + Date.now(),
+    roundTitle: title,
+    locked: false,
+    revealed: false,
+    actualPrice: null,
+    withoutGoingOver: false,
+    pictionaryArtistId: null,
+    pictionaryPrompt: ""
+  };
+  if (mode === "pictionary") {
+    payload.pictionaryArtistId = document.getElementById("host-pictionary-artist").value || null;
+    payload.pictionaryPrompt = document.getElementById("host-pictionary-prompt").value.trim();
+  }
+  return payload;
+}
+
 export function initHost() {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -17,40 +36,29 @@ export function initHost() {
       btn.classList.add("active");
       selectedMode = btn.dataset.mode;
       document.getElementById("host-price-controls").classList.toggle("hidden", selectedMode !== "price");
+      document.getElementById("host-pictionary-controls").classList.toggle("hidden", selectedMode !== "pictionary");
     });
   });
 
   document.getElementById("btn-start-round").addEventListener("click", async () => {
     const title = document.getElementById("host-round-title").value.trim() || selectedMode.toUpperCase();
-    await updateGameState({
-      mode: selectedMode,
-      roundId: "r_" + Date.now(),
-      roundTitle: title,
-      locked: false,
-      revealed: false,
-      actualPrice: null,
-      withoutGoingOver: false
-    });
+    await updateGameState(buildRoundPayload(selectedMode, title));
   });
 
   document.getElementById("btn-next-question").addEventListener("click", async () => {
     const activeMode = liveState.mode !== "lobby" ? liveState.mode : selectedMode;
     const titleInput = document.getElementById("host-round-title").value.trim();
     const title = titleInput || liveState.roundTitle || activeMode.toUpperCase();
-    await updateGameState({
-      mode: activeMode,
-      roundId: "r_" + Date.now(),
-      roundTitle: title,
-      locked: false,
-      revealed: false,
-      actualPrice: null
-    });
+    await updateGameState(buildRoundPayload(activeMode, title));
     const btn = document.getElementById("btn-next-question");
     btn.textContent = "Cleared!";
     setTimeout(() => { btn.textContent = "Next Question"; }, 850);
   });
   document.getElementById("btn-toggle-lock").addEventListener("click", async () => {
-    await updateGameState({ locked: !liveState.locked });
+    const nextLocked = !liveState.locked;
+    const patch = { locked: nextLocked };
+    if (!nextLocked) patch.unlockedAt = Date.now();
+    await updateGameState(patch);
   });
 
   document.getElementById("btn-toggle-reveal").addEventListener("click", async () => {
@@ -107,6 +115,7 @@ export function enterHostMode() {
       players = list;
       renderScoreboard();
       renderActivePlayers();
+      renderArtistDropdown();
       renderFeed();
       syncScoresToGameState(list);
     },
@@ -127,6 +136,16 @@ export function syncHostGameState(state) {
   document.getElementById("btn-toggle-reveal").textContent = state.revealed ? "Hide" : "Reveal";
   renderFeed();
 }
+function renderArtistDropdown() {
+  const select = document.getElementById("host-pictionary-artist");
+  const prev = select.value;
+  const sorted = [...players].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  select.innerHTML = `<option value="">-- Choose Artist --</option>` + sorted.map((p) =>
+    `<option value="${p.id}">${esc(p.avatar || "🎅")} ${esc(p.name)}</option>`
+  ).join("");
+  if (prev && sorted.some((p) => p.id === prev)) select.value = prev;
+}
+
 function renderFeed() {
   const feed = document.getElementById("host-feed");
   const waitingBar = document.getElementById("host-waiting-bar");
@@ -143,11 +162,43 @@ function renderFeed() {
       waitingBar.textContent = `✅ All ${players.length} players have responded!`;
     } else {
       waitingBar.classList.remove("all-in");
-      const names = waiting.map((p) => `${esc(p.avatar || "🎅")} ${esc(p.name)}`).join(", ");
+      const names = waiting.map((p) => {
+        const tag = liveState.mode === "pictionary" && p.id === liveState.pictionaryArtistId ? " (🎨 Artist)" : "";
+        return `${esc(p.avatar || "🎅")} ${esc(p.name)}${tag}`;
+      }).join(", ");
       waitingBar.innerHTML = `⏳ <strong>Waiting on (${waiting.length}):</strong> ${names}`;
     }
   } else {
     waitingBar.classList.add("hidden");
+  }
+
+  if (liveState.mode === "pictionary") {
+    const artistSub = roundSubs.find((s) => s.role === "artist" || s.drawingData);
+    const guesses = roundSubs
+      .filter((s) => s.role === "guesser" || typeof s.textAnswer === "string")
+      .sort((a, b) => (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime));
+
+    let html = "";
+    if (liveState.pictionaryPrompt) {
+      html += `<div class="feed-item"><strong>🎨 Secret Prompt:</strong> <span class="gold-text">${esc(liveState.pictionaryPrompt)}</span></div>`;
+    }
+    if (artistSub?.drawingData) {
+      html += `<div class="feed-item"><strong>🎨 ${esc(artistSub.playerAvatar || "🎅")} ${esc(artistSub.playerName)}'s Drawing</strong><img src="${artistSub.drawingData}" alt="sketch"/></div>`;
+    }
+    if (!guesses.length) {
+      html += `<p class="muted">No guesses locked in yet.</p>`;
+    } else if (!liveState.revealed) {
+      html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
+    } else {
+      const firstT = guesses[0].submittedAt?.toMillis?.() ?? guesses[0].clientTime;
+      html += guesses.map((g, i) => {
+        const t = g.submittedAt?.toMillis?.() ?? g.clientTime;
+        const delta = i === 0 ? "1st" : `+${((t - firstT) / 1000).toFixed(2)}s`;
+        return `<div class="feed-item"><strong>#${i + 1} (${delta}) ${esc(g.playerAvatar || "🎅")} ${esc(g.playerName)}:</strong> ${esc(g.textAnswer || "")}</div>`;
+      }).join("");
+    }
+    feed.innerHTML = html;
+    return;
   }
 
   if (!roundSubs.length) {
@@ -156,18 +207,15 @@ function renderFeed() {
   }
 
   if (liveState.mode === "buzzer") {
-    const sorted = [...roundSubs].sort((a, b) => {
-      const ta = a.submittedAt?.toMillis?.() ?? a.clientTime;
-      const tb = b.submittedAt?.toMillis?.() ?? b.clientTime;
-      return ta - tb;
-    });
+    const sorted = [...roundSubs].sort((a, b) =>
+      (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime)
+    );
     const first = sorted[0].submittedAt?.toMillis?.() ?? sorted[0].clientTime;
     feed.innerHTML = sorted.map((s, i) => {
       const t = s.submittedAt?.toMillis?.() ?? s.clientTime;
       const delta = i === 0 ? "FIRST!" : `+${((t - first) / 1000).toFixed(2)}s`;
-      const av = esc(s.playerAvatar || "🎅");
       return `<div class="feed-item ${i === 0 ? "winner" : ""}">
-        <strong>#${i + 1} ${av} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
+        <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
       </div>`;
     }).join("");
     return;
@@ -180,9 +228,7 @@ function renderFeed() {
 
   if (liveState.mode === "trivia") {
     feed.innerHTML = roundSubs.map((s) => `
-      <div class="feed-item">
-        <strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}
-      </div>
+      <div class="feed-item"><strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</div>
     `).join("");
   } else if (liveState.mode === "price") {
     const target = liveState.actualPrice;
@@ -199,13 +245,6 @@ function renderFeed() {
     feed.innerHTML = roundSubs.map((s) => `
       <div class="feed-item ${s.playerId === winnerId ? "winner" : ""}">
         <strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> $${Number(s.numericGuess).toFixed(2)}
-      </div>
-    `).join("");
-  } else if (liveState.mode === "pictionary") {
-    feed.innerHTML = roundSubs.map((s) => `
-      <div class="feed-item">
-        <strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong>
-        <img src="${s.drawingData}" alt="sketch"/>
       </div>
     `).join("");
   }
@@ -230,11 +269,8 @@ function renderScoreboard() {
       </div>
     </div>
   `).join("");
-
   board.querySelectorAll("button").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta));
-    });
+    btn.addEventListener("click", () => adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta)));
   });
 }
 
@@ -252,7 +288,6 @@ function renderActivePlayers() {
       <button class="btn-ghost danger-ghost" data-kick-id="${p.id}" data-kick-name="${esc(p.name)}">Kick</button>
     </div>
   `).join("");
-
   listEl.querySelectorAll("[data-kick-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       pendingKickPlayer = { id: btn.dataset.kickId, name: btn.dataset.kickName };

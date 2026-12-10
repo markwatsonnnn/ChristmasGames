@@ -31,7 +31,7 @@
       <span id="scorebar-name" class="scorebar-name">🎅 Player</span>
     </div>
     <div id="scorebar-leader" class="scorebar-leader"></div>
-    <div id="scorebar-points" class="scorebar-points">0 PTS</div>
+    <div class="scorebar-points" id="scorebar-points">0 PTS</div>
   </div>
   <main class="container">
     <section id="view-join" class="card parlor-card">
@@ -60,6 +60,13 @@
         <p id="guest-status-msg" class="status-msg"></p>
       </div>
 
+      <div id="panel-submitted" class="card sent-card hidden">
+        <div class="sent-icon">✅</div>
+        <h3 id="sent-heading">Answer Sent!</h3>
+        <div id="sent-preview" class="sent-preview"></div>
+        <p class="muted">Locked in! Wait for the Host to reveal results or start the next round.</p>
+      </div>
+
       <div id="panel-lobby" class="card center">
         <div class="big-emoji">🕯️🎄✨</div>
         <p class="muted">Eyes on the living room TV! The next round will appear here automatically.</p>
@@ -71,6 +78,7 @@
 
       <div id="panel-buzzer" class="card center hidden">
         <button id="btn-buzzer" class="buzzer-btn" type="button">BUZZ!</button>
+        <div id="buzzer-sent-box" class="sent-inline hidden">✅ Buzzed in! Eyes on the Host.</div>
       </div>
       <div id="panel-trivia" class="card hidden">
         <label for="input-trivia">Your Answer</label>
@@ -84,17 +92,29 @@
         <button id="btn-submit-price" class="btn-primary" type="button">Submit Guess</button>
       </div>
 
-      <div id="panel-pictionary" class="card center hidden">
-        <div class="toolbar" id="color-picker">
-          <button type="button" class="swatch active" data-color="#1c110c" style="background:#1c110c"></button>
-          <button type="button" class="swatch" data-color="#8f1d24" style="background:#8f1d24"></button>
-          <button type="button" class="swatch" data-color="#173525" style="background:#173525"></button>
-          <button type="button" class="swatch" data-color="#b8860b" style="background:#b8860b"></button>
-          <button type="button" id="btn-undo-canvas" class="btn-small">Undo</button>
-          <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
+      <div id="panel-pictionary" class="card hidden">
+        <div id="pictionary-artist-view" class="center hidden">
+          <div class="secret-prompt-box">
+            <span class="secret-label">🎨 YOU ARE THE ARTIST — SECRET PROMPT:</span>
+            <div id="artist-secret-prompt" class="secret-word">Waiting...</div>
+          </div>
+          <div class="toolbar" id="color-picker">
+            <button type="button" class="swatch active" data-color="#1c110c" style="background:#1c110c"></button>
+            <button type="button" class="swatch" data-color="#8f1d24" style="background:#8f1d24"></button>
+            <button type="button" class="swatch" data-color="#173525" style="background:#173525"></button>
+            <button type="button" class="swatch" data-color="#b8860b" style="background:#b8860b"></button>
+            <button type="button" id="btn-undo-canvas" class="btn-small">Undo</button>
+            <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
+          </div>
+          <canvas id="sketch-canvas" width="320" height="240"></canvas>
+          <button id="btn-submit-sketch" class="btn-primary" type="button">Send Drawing to Host</button>
         </div>
-        <canvas id="sketch-canvas" width="320" height="240"></canvas>
-        <button id="btn-submit-sketch" class="btn-primary" type="button">Send Drawing</button>
+
+        <div id="pictionary-guesser-view" class="hidden">
+          <p class="guesser-banner">👀 <strong id="guesser-artist-name">The Artist</strong> is drawing! You get <strong>1 guess</strong>—type fast and lock it in:</p>
+          <input id="input-pictionary-guess" type="text" maxlength="100" placeholder="What are they drawing?" autocomplete="off" />
+          <button id="btn-submit-pictionary-guess" class="btn-primary" type="button">Lock In Guess</button>
+        </div>
       </div>
     </section>
 
@@ -108,6 +128,11 @@
           <button type="button" class="mode-btn" data-mode="trivia">Trivia</button>
           <button type="button" class="mode-btn" data-mode="price">Price Guess</button>
           <button type="button" class="mode-btn" data-mode="pictionary">Pictionary</button>
+        </div>
+        <div id="host-pictionary-controls" class="price-box hidden">
+          <label for="host-pictionary-artist">Select Artist</label>
+          <select id="host-pictionary-artist"></select>
+          <input id="host-pictionary-prompt" type="text" placeholder="Secret Prompt (only the Artist sees this)" />
         </div>
         <div class="btn-row">
           <button id="btn-start-round" class="btn-primary" type="button">Start Round</button>

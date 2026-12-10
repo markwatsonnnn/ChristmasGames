@@ -2,16 +2,33 @@ import { getPlayerProfile, submitResponse } from "./state.js";
 
 let currentState = null;
 let lastRoundId = null;
+let lastUnlockedAt = null;
 let lastKnownScore = null;
 let hasSubmitted = false;
+let submittedSummary = "";
 let selectedAvatar = "🎅";
 let brushColor = "#1c110c";
 let strokes = [];
 
 const panels = ["lobby", "buzzer", "trivia", "price", "pictionary"];
 
+function vibrate(pattern) {
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    try { navigator.vibrate(pattern); } catch (_) {}
+  }
+}
+
 export function getSelectedAvatar() {
   return selectedAvatar;
+}
+
+function lockInSubmission(heading, previewText) {
+  hasSubmitted = true;
+  submittedSummary = previewText;
+  vibrate(70);
+  document.getElementById("sent-heading").textContent = heading;
+  document.getElementById("sent-preview").textContent = previewText;
+  updatePanelVisibility();
 }
 
 export function initGuest() {
@@ -28,40 +45,74 @@ export function initGuest() {
   document.getElementById("btn-buzzer").addEventListener("click", async () => {
     if (hasSubmitted || currentState?.locked) return;
     hasSubmitted = true;
+    vibrate(120);
     const btn = document.getElementById("btn-buzzer");
     btn.classList.add("buzzed");
     btn.textContent = "BUZZED!";
     btn.disabled = true;
-    setStatus("Buzzed in! Waiting on Host...");
+    document.getElementById("buzzer-sent-box").classList.remove("hidden");
+    setStatus("Buzzed in!");
     await submitResponse(currentState.roundId, "buzzer", { buzzed: true });
   });
-
   document.getElementById("btn-submit-trivia").addEventListener("click", async () => {
     const val = document.getElementById("input-trivia").value.trim();
-    if (!val || currentState?.locked) return;
-    hasSubmitted = true;
-    setStatus("Answer locked in!");
+    if (!val || hasSubmitted || currentState?.locked) return;
+    lockInSubmission("Answer Sent!", val);
     await submitResponse(currentState.roundId, "trivia", { textAnswer: val });
   });
 
   document.getElementById("btn-submit-price").addEventListener("click", async () => {
     const raw = document.getElementById("input-price").value;
-    if (raw === "" || isNaN(Number(raw)) || currentState?.locked) return;
-    hasSubmitted = true;
-    setStatus(`Guess $${Number(raw).toFixed(2)} submitted!`);
+    if (raw === "" || isNaN(Number(raw)) || hasSubmitted || currentState?.locked) return;
+    const formatted = `$${Number(raw).toFixed(2)}`;
+    lockInSubmission("Price Guess Locked In!", formatted);
     await submitResponse(currentState.roundId, "price", { numericGuess: Number(raw) });
   });
 
   document.getElementById("btn-submit-sketch").addEventListener("click", async () => {
-    if (currentState?.locked) return;
+    if (hasSubmitted || currentState?.locked) return;
     const canvas = document.getElementById("sketch-canvas");
     const drawingData = canvas.toDataURL("image/webp", 0.6);
-    hasSubmitted = true;
-    setStatus("Drawing sent to Host!");
-    await submitResponse(currentState.roundId, "pictionary", { drawingData });
+    lockInSubmission("Drawing Sent!", "Your drawing has been delivered to the Host.");
+    await submitResponse(currentState.roundId, "pictionary", { role: "artist", drawingData });
+  });
+
+  document.getElementById("btn-submit-pictionary-guess").addEventListener("click", async () => {
+    const val = document.getElementById("input-pictionary-guess").value.trim();
+    if (!val || hasSubmitted || currentState?.locked) return;
+    lockInSubmission("Guess Locked In!", val);
+    await submitResponse(currentState.roundId, "pictionary", { role: "guesser", textAnswer: val });
   });
 }
+function updatePanelVisibility() {
+  if (!currentState) return;
+  const mode = currentState.mode;
+  const showSentCard = hasSubmitted && mode !== "lobby" && mode !== "buzzer";
+
+  document.getElementById("panel-submitted").classList.toggle("hidden", !showSentCard);
+  panels.forEach((m) => {
+    const hide = showSentCard || m !== mode;
+    document.getElementById(`panel-${m}`).classList.toggle("hidden", hide);
+  });
+
+  if (mode === "pictionary" && !showSentCard) {
+    const { id } = getPlayerProfile();
+    const isArtist = Boolean(currentState.pictionaryArtistId && currentState.pictionaryArtistId === id);
+    document.getElementById("pictionary-artist-view").classList.toggle("hidden", !isArtist);
+    document.getElementById("pictionary-guesser-view").classList.toggle("hidden", isArtist);
+    if (isArtist) {
+      document.getElementById("artist-secret-prompt").textContent =
+        currentState.pictionaryPrompt || "Ask the Host for your word!";
+    } else {
+      const artistInfo = currentState.scores?.[currentState.pictionaryArtistId];
+      const artistLabel = artistInfo ? `${artistInfo.avatar || "🎅"} ${artistInfo.name}` : "The Artist";
+      document.getElementById("guesser-artist-name").textContent = artistLabel;
+    }
+  }
+}
+
 export function renderGuestState(state) {
+  const prevRoundId = lastRoundId;
   currentState = state;
   updateLiveScoreBar(state.scores || {});
 
@@ -69,15 +120,23 @@ export function renderGuestState(state) {
   if (isNewRound) {
     lastRoundId = state.roundId;
     hasSubmitted = false;
+    submittedSummary = "";
+    resetInputs();
+    if (prevRoundId !== null && state.mode !== "lobby") {
+      vibrate([80, 50, 80]);
+    }
+  } else if (state.unlockedAt && state.unlockedAt !== lastUnlockedAt && !state.locked) {
+    lastUnlockedAt = state.unlockedAt;
+    hasSubmitted = false;
+    submittedSummary = "";
     resetInputs();
   }
+  if (state.unlockedAt) lastUnlockedAt = state.unlockedAt;
 
   document.getElementById("guest-mode-badge").textContent = state.mode.toUpperCase();
   document.getElementById("guest-round-title").textContent = state.roundTitle || "Christmas Round";
 
-  panels.forEach((m) => {
-    document.getElementById(`panel-${m}`).classList.toggle("hidden", m !== state.mode);
-  });
+  updatePanelVisibility();
 
   const locked = Boolean(state.locked);
   document.getElementById("btn-buzzer").disabled = locked || hasSubmitted;
@@ -86,11 +145,13 @@ export function renderGuestState(state) {
   document.getElementById("input-price").disabled = locked;
   document.getElementById("btn-submit-price").disabled = locked;
   document.getElementById("btn-submit-sketch").disabled = locked;
+  document.getElementById("input-pictionary-guess").disabled = locked;
+  document.getElementById("btn-submit-pictionary-guess").disabled = locked;
 
   if (locked && !hasSubmitted) setStatus("Round locked by Host!");
   else if (!locked && !hasSubmitted) setStatus("");
+  else if (hasSubmitted && submittedSummary) setStatus("Submitted ✅");
 }
-
 export function updateLiveScoreBar(scoresMap) {
   const { id, name, avatar } = getPlayerProfile();
   const bar = document.getElementById("live-scorebar");
@@ -155,8 +216,10 @@ function resetInputs() {
   btn.classList.remove("buzzed");
   btn.textContent = "BUZZ!";
   btn.disabled = false;
+  document.getElementById("buzzer-sent-box").classList.add("hidden");
   document.getElementById("input-trivia").value = "";
   document.getElementById("input-price").value = "";
+  document.getElementById("input-pictionary-guess").value = "";
   clearCanvas();
 }
 
