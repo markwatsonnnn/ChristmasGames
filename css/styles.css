@@ -291,3 +291,49 @@ select {
   font-size: 1.55rem;
   cursor: not-allowed;
 }
+
+.artist-header-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.tool-sep {
+  width: 1px; height: 22px; background: var(--gold-border); margin: 0 2px;
+}
+.size-group {
+  display: inline-flex; gap: 5px; align-items: center;
+}
+.size-btn {
+  width: 30px; height: 30px; padding: 0; border-radius: 8px;
+  background: var(--mahogany-inset); border: 1px solid var(--gold-border);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.size-btn span {
+  display: block; border-radius: 50%; background: var(--ivory);
+}
+.size-btn.active {
+  background: var(--evergreen-bright); border: 2px solid var(--gold-bright);
+}
+#pictionary-artist-view.fullscreen-studio {
+  position: fixed; inset: 0; z-index: 55;
+  background: radial-gradient(circle at 50% 0%, #331d13 0%, var(--mahogany) 75%);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+}
+#pictionary-artist-view.fullscreen-studio .secret-prompt-box {
+  margin-bottom: 6px; padding: 8px 10px;
+}
+#pictionary-artist-view.fullscreen-studio .secret-word {
+  font-size: 1.15rem; margin-top: 2px;
+}
+#pictionary-artist-view.fullscreen-studio .toolbar {
+  margin-bottom: 6px; gap: 6px;
+}
+#pictionary-artist-view.fullscreen-studio #sketch-canvas {
+  max-width: none;
+  width: min(100%, calc((100dvh - 210px) * 1.3333));
+  height: auto;
+  margin: auto;
+}
+#pictionary-artist-view.fullscreen-studio #btn-submit-sketch {
+  margin-top: 6px;
+}

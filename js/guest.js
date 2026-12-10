@@ -9,6 +9,8 @@ let hasSubmitted = false;
 let submittedSummary = "";
 let selectedAvatar = "🎅";
 let brushColor = "#1c110c";
+let brushSize = 7;
+let isCanvasFullscreen = false;
 let strokes = [];
 
 const panels = ["lobby", "buzzer", "trivia", "price", "pictionary"];
@@ -28,6 +30,14 @@ function showScoreToast(gained, newTotal) {
   toastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
 }
 
+function setCanvasFullscreen(active) {
+  isCanvasFullscreen = active;
+  const artistView = document.getElementById("pictionary-artist-view");
+  const toggleBtn = document.getElementById("btn-toggle-fullscreen");
+  artistView.classList.toggle("fullscreen-studio", active);
+  toggleBtn.textContent = active ? "✕ Minimize" : "⛶ Full Screen";
+}
+
 export function getSelectedAvatar() {
   return selectedAvatar;
 }
@@ -35,14 +45,18 @@ export function getSelectedAvatar() {
 function lockInSubmission(heading, previewText) {
   hasSubmitted = true;
   submittedSummary = previewText;
+  setCanvasFullscreen(false);
   vibrate(70);
   document.getElementById("sent-heading").textContent = heading;
   document.getElementById("sent-preview").textContent = previewText;
   updatePanelVisibility();
 }
-
 export function initGuest() {
   setupCanvas();
+
+  document.getElementById("btn-toggle-fullscreen").addEventListener("click", () => {
+    setCanvasFullscreen(!isCanvasFullscreen);
+  });
 
   document.querySelectorAll(".avatar-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -65,6 +79,7 @@ export function initGuest() {
     setStatus("Buzzed in!");
     await submitResponse(currentState.roundId, "buzzer", { buzzed: true });
   });
+
   document.getElementById("btn-submit-trivia").addEventListener("click", async () => {
     const val = document.getElementById("input-trivia").value.trim();
     if (!val || hasSubmitted || currentState?.locked) return;
@@ -95,7 +110,7 @@ export function initGuest() {
     await submitResponse(currentState.roundId, "pictionary", { role: "guesser", textAnswer: val });
   });
 }
-function updatePanelVisibility() {
+function updatePanelVisibility(autoExpandArtist = false) {
   if (!currentState) return;
   const mode = currentState.mode;
   const showSentCard = hasSubmitted && mode !== "lobby" && mode !== "buzzer";
@@ -115,11 +130,15 @@ function updatePanelVisibility() {
     if (isArtist) {
       document.getElementById("artist-secret-prompt").textContent =
         currentState.pictionaryPrompt || "Ask the Host for your word!";
+      if (autoExpandArtist) setCanvasFullscreen(true);
     } else {
+      setCanvasFullscreen(false);
       const artistInfo = currentState.scores?.[currentState.pictionaryArtistId];
       const artistLabel = artistInfo ? `${artistInfo.avatar || "🎅"} ${artistInfo.name}` : "The Artist";
       document.getElementById("guesser-artist-name").textContent = artistLabel;
     }
+  } else {
+    setCanvasFullscreen(false);
   }
 }
 
@@ -128,12 +147,14 @@ export function renderGuestState(state) {
   currentState = state;
   updateLiveScoreBar(state.scores || {});
 
+  let autoExpandArtist = false;
   const isNewRound = state.roundId !== lastRoundId;
   if (isNewRound) {
     lastRoundId = state.roundId;
     hasSubmitted = false;
     submittedSummary = "";
     resetInputs();
+    autoExpandArtist = state.mode === "pictionary";
     if (prevRoundId !== null && state.mode !== "lobby") {
       vibrate([80, 50, 80]);
     }
@@ -142,13 +163,14 @@ export function renderGuestState(state) {
     hasSubmitted = false;
     submittedSummary = "";
     resetInputs();
+    autoExpandArtist = state.mode === "pictionary";
   }
   if (state.unlockedAt) lastUnlockedAt = state.unlockedAt;
 
   document.getElementById("guest-mode-badge").textContent = state.mode.toUpperCase();
   document.getElementById("guest-round-title").textContent = state.roundTitle || "Christmas Round";
 
-  updatePanelVisibility();
+  updatePanelVisibility(autoExpandArtist);
 
   const locked = Boolean(state.locked);
   const buzzerBtn = document.getElementById("btn-buzzer");
@@ -267,10 +289,18 @@ function redrawCanvas() {
   ctx.fillStyle = "#fdfaf2";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   strokes.forEach((s) => {
-    if (s.points.length < 2) return;
+    if (!s.points.length) return;
+    if (s.points.length === 1) {
+      ctx.beginPath();
+      ctx.fillStyle = s.color;
+      ctx.arc(s.points[0].x, s.points[0].y, s.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
     ctx.beginPath();
-    ctx.lineWidth = 4;
+    ctx.lineWidth = s.size;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.strokeStyle = s.color;
     ctx.moveTo(s.points[0].x, s.points[0].y);
     s.points.slice(1).forEach((pt) => ctx.lineTo(pt.x, pt.y));
@@ -294,8 +324,12 @@ function setupCanvas() {
 
   canvas.addEventListener("pointerdown", (e) => {
     const p = getPos(e);
-    currentStroke = { color: brushColor, points: [p] };
+    currentStroke = { color: brushColor, size: brushSize, points: [p] };
     strokes.push(currentStroke);
+    ctx.beginPath();
+    ctx.fillStyle = brushColor;
+    ctx.arc(p.x, p.y, brushSize / 2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
   });
@@ -303,8 +337,9 @@ function setupCanvas() {
     if (!currentStroke) return;
     const p = getPos(e);
     currentStroke.points.push(p);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = currentStroke.size;
     ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     ctx.strokeStyle = currentStroke.color;
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
@@ -318,6 +353,13 @@ function setupCanvas() {
       document.querySelectorAll(".swatch").forEach((s) => s.classList.remove("active"));
       sw.classList.add("active");
       brushColor = sw.dataset.color;
+    });
+  });
+  document.querySelectorAll(".size-btn").forEach((sb) => {
+    sb.addEventListener("click", () => {
+      document.querySelectorAll(".size-btn").forEach((s) => s.classList.remove("active"));
+      sb.classList.add("active");
+      brushSize = Number(sb.dataset.size) || 7;
     });
   });
   document.getElementById("btn-undo-canvas").addEventListener("click", () => {

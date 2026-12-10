@@ -97,7 +97,10 @@
       <div id="panel-pictionary" class="card hidden">
         <div id="pictionary-artist-view" class="center hidden">
           <div class="secret-prompt-box">
-            <span class="secret-label">🎨 YOU ARE THE ARTIST — SECRET PROMPT:</span>
+            <div class="artist-header-row">
+              <span class="secret-label">🎨 SECRET PROMPT:</span>
+              <button type="button" id="btn-toggle-fullscreen" class="btn-small">⛶ Full Screen</button>
+            </div>
             <div id="artist-secret-prompt" class="secret-word">Waiting...</div>
           </div>
           <div class="toolbar" id="color-picker">
@@ -105,10 +108,16 @@
             <button type="button" class="swatch" data-color="#8f1d24" style="background:#8f1d24"></button>
             <button type="button" class="swatch" data-color="#173525" style="background:#173525"></button>
             <button type="button" class="swatch" data-color="#b8860b" style="background:#b8860b"></button>
+            <span class="tool-sep"></span>
+            <div id="size-picker" class="size-group">
+              <button type="button" class="size-btn" data-size="3" aria-label="Fine brush"><span style="width:5px;height:5px"></span></button>
+              <button type="button" class="size-btn active" data-size="7" aria-label="Medium brush"><span style="width:10px;height:10px"></span></button>
+              <button type="button" class="size-btn" data-size="14" aria-label="Thick brush"><span style="width:16px;height:16px"></span></button>
+            </div>
             <button type="button" id="btn-undo-canvas" class="btn-small">Undo</button>
             <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
           </div>
-          <canvas id="sketch-canvas" width="320" height="240"></canvas>
+          <canvas id="sketch-canvas" width="400" height="300"></canvas>
           <button id="btn-submit-sketch" class="btn-primary" type="button">Send Drawing to Host</button>
         </div>
 
@@ -119,7 +128,6 @@
         </div>
       </div>
     </section>
-
     <section id="view-host" class="hidden">
       <div class="card">
         <div class="row-between">
@@ -153,6 +161,7 @@
           <button id="btn-calc-price" class="btn-primary" type="button">Show Winner</button>
         </div>
       </div>
+
       <div class="card">
         <div class="row-between">
           <h3 class="serif">Live Responses</h3>
