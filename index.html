@@ -10,34 +10,48 @@
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
+  <div class="snow-layer" aria-hidden="true">
+    <span>❄</span><span>❅</span><span>❄</span><span>❆</span><span>❄</span><span>❅</span>
+    <span>❄</span><span>❆</span><span>❄</span><span>❅</span><span>❄</span><span>❆</span>
+  </div>
+
   <header class="topbar">
     <div class="brand">🎄 Christmas Games</div>
-    <div class="topbar-right">
-      <button id="btn-host-toggle" class="btn-ghost" type="button">Host</button>
-    </div>
+    <button id="btn-host-toggle" class="btn-ghost" type="button">Host</button>
   </header>
 
-  <!-- PERSISTENT LIVE SCORE BAR -->
+  <ul class="light-rope" aria-hidden="true">
+    <li></li><li></li><li></li><li></li><li></li><li></li>
+    <li></li><li></li><li></li><li></li><li></li><li></li>
+  </ul>
+
   <div id="live-scorebar" class="scorebar hidden">
     <div class="scorebar-player">
       <span id="scorebar-rank" class="rank-tag">#1</span>
-      <span id="scorebar-name" class="scorebar-name">Player</span>
+      <span id="scorebar-name" class="scorebar-name">🎅 Player</span>
     </div>
     <div id="scorebar-leader" class="scorebar-leader"></div>
     <div id="scorebar-points" class="scorebar-points">0 PTS</div>
   </div>
 
   <main class="container">
-    <!-- JOIN SCREEN -->
     <section id="view-join" class="card parlor-card">
       <div class="ornament-divider">✦ 🎄 ✦</div>
       <h1 class="serif">Join the Party</h1>
-      <p class="muted">Enter your name or team name to connect your controller. Your points carry across every game tonight.</p>
+      <p class="muted">Pick your holiday icon and enter your name or team name.</p>
+      <div id="avatar-picker" class="avatar-grid">
+        <button type="button" class="avatar-btn active" data-avatar="🎅">🎅</button>
+        <button type="button" class="avatar-btn" data-avatar="🦌">🦌</button>
+        <button type="button" class="avatar-btn" data-avatar="⛄">⛄</button>
+        <button type="button" class="avatar-btn" data-avatar="🧝">🧝</button>
+        <button type="button" class="avatar-btn" data-avatar="🍪">🍪</button>
+        <button type="button" class="avatar-btn" data-avatar="🎁">🎁</button>
+        <button type="button" class="avatar-btn" data-avatar="🔔">🔔</button>
+        <button type="button" class="avatar-btn" data-avatar="🐧">🐧</button>
+      </div>
       <input id="input-player-name" type="text" maxlength="24" placeholder="e.g. Uncle Bob / Team Elf" autocomplete="off" />
       <button id="btn-join" class="btn-primary" type="button">Enter the Parlor</button>
     </section>
-
-    <!-- GUEST CONTROLLER -->
     <section id="view-guest" class="hidden">
       <div class="card round-banner">
         <span id="guest-mode-badge" class="pill">LOBBY</span>
@@ -57,6 +71,7 @@
       <div id="panel-buzzer" class="card center hidden">
         <button id="btn-buzzer" class="buzzer-btn" type="button">BUZZ!</button>
       </div>
+
       <div id="panel-trivia" class="card hidden">
         <label for="input-trivia">Your Answer</label>
         <textarea id="input-trivia" rows="3" maxlength="200" placeholder="Type your answer..."></textarea>
@@ -83,7 +98,6 @@
       </div>
     </section>
 
-    <!-- HOST DASHBOARD -->
     <section id="view-host" class="hidden">
       <div class="card">
         <h2 class="serif gold-text">Host Control Panel</h2>
@@ -117,7 +131,7 @@
 
       <div class="card">
         <div class="row-between">
-          <h3 class="serif gold-text">Cumulative Scoreboard</h3>
+          <h3 class="serif gold-text">Manual Scoreboard</h3>
           <button id="btn-reset-all-scores" class="btn-ghost danger-ghost" type="button">Reset All</button>
         </div>
         <div id="host-scoreboard" class="score-list"></div>
@@ -125,7 +139,6 @@
     </section>
   </main>
 
-  <!-- HOST PIN MODAL -->
   <div id="modal-pin" class="modal hidden">
     <div class="card modal-box">
       <h3 class="serif gold-text">Host PIN</h3>

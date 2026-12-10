@@ -1,5 +1,5 @@
 import { getPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
-import { initGuest, renderGuestState, updateLiveScoreBar } from "./guest.js";
+import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js";
 import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js";
 
 let isHost = sessionStorage.getItem("xmas_is_host") === "1";
@@ -39,7 +39,7 @@ else showView(profile.name ? "view-guest" : "view-join");
 document.getElementById("btn-join").addEventListener("click", async () => {
   const name = document.getElementById("input-player-name").value.trim();
   if (!name) return;
-  await registerPlayer(name);
+  await registerPlayer(name, getSelectedAvatar());
   updateLiveScoreBar(latestScores);
   showView("view-guest");
 });

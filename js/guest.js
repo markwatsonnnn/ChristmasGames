@@ -4,13 +4,26 @@ let currentState = null;
 let lastRoundId = null;
 let lastKnownScore = null;
 let hasSubmitted = false;
+let selectedAvatar = "🎅";
 let brushColor = "#1c110c";
 let strokes = [];
 
 const panels = ["lobby", "buzzer", "trivia", "price", "pictionary"];
 
+export function getSelectedAvatar() {
+  return selectedAvatar;
+}
+
 export function initGuest() {
   setupCanvas();
+
+  document.querySelectorAll(".avatar-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".avatar-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      selectedAvatar = btn.dataset.avatar;
+    });
+  });
 
   document.getElementById("btn-buzzer").addEventListener("click", async () => {
     if (hasSubmitted || currentState?.locked) return;
@@ -79,21 +92,26 @@ export function renderGuestState(state) {
 }
 
 export function updateLiveScoreBar(scoresMap) {
-  const { id, name } = getPlayerProfile();
+  const { id, name, avatar } = getPlayerProfile();
   if (!name) return;
 
   const bar = document.getElementById("live-scorebar");
   bar.classList.remove("hidden");
 
   const entries = Object.entries(scoresMap)
-    .map(([pid, data]) => ({ id: pid, name: data.name, score: data.score || 0 }))
+    .map(([pid, data]) => ({
+      id: pid,
+      name: data.name,
+      avatar: data.avatar || "🎅",
+      score: data.score || 0
+    }))
     .sort((a, b) => b.score - a.score);
 
   const myIndex = entries.findIndex((e) => e.id === id);
   const myScore = myIndex >= 0 ? entries[myIndex].score : 0;
   const myRank = myIndex >= 0 ? myIndex + 1 : entries.length + 1;
 
-  document.getElementById("scorebar-name").textContent = name;
+  document.getElementById("scorebar-name").textContent = `${avatar} ${name}`;
   document.getElementById("scorebar-rank").textContent = `#${myRank}`;
   document.getElementById("scorebar-points").textContent = `${myScore} ${myScore === 1 ? "PT" : "PTS"}`;
 
@@ -105,7 +123,9 @@ export function updateLiveScoreBar(scoresMap) {
 
   const leaderEl = document.getElementById("scorebar-leader");
   if (entries.length > 0 && entries[0].score > 0) {
-    leaderEl.textContent = entries[0].id === id ? "👑 In the lead!" : `👑 ${entries[0].name} (${entries[0].score})`;
+    leaderEl.textContent = entries[0].id === id
+      ? "👑 Leading!"
+      : `👑 ${entries[0].avatar} ${entries[0].name} (${entries[0].score})`;
   } else {
     leaderEl.textContent = "";
   }
@@ -117,7 +137,7 @@ export function updateLiveScoreBar(scoresMap) {
   }
   board.innerHTML = entries.map((p, i) => `
     <div class="score-item ${p.id === id ? "me" : ""}">
-      <span><strong>#${i + 1} ${esc(p.name)}</strong></span>
+      <span><strong>#${i + 1} ${esc(p.avatar)} ${esc(p.name)}</strong></span>
       <span class="gold-text"><strong>${p.score} pts</strong></span>
     </div>
   `).join("");

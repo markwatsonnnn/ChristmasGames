@@ -6,6 +6,7 @@ import {
 
 const ID_KEY = "xmas_player_id";
 const NAME_KEY = "xmas_player_name";
+const AVATAR_KEY = "xmas_player_avatar";
 
 export function getPlayerProfile() {
   let id = localStorage.getItem(ID_KEY);
@@ -13,22 +14,28 @@ export function getPlayerProfile() {
     id = "p_" + Math.random().toString(36).slice(2, 10);
     localStorage.setItem(ID_KEY, id);
   }
-  return { id, name: localStorage.getItem(NAME_KEY) || "" };
+  return {
+    id,
+    name: localStorage.getItem(NAME_KEY) || "",
+    avatar: localStorage.getItem(AVATAR_KEY) || "🎅"
+  };
 }
 
-export async function registerPlayer(name) {
+export async function registerPlayer(name, avatar = "🎅") {
   const clean = name.trim().slice(0, 24);
   localStorage.setItem(NAME_KEY, clean);
+  localStorage.setItem(AVATAR_KEY, avatar);
   const { id } = getPlayerProfile();
   const ref = doc(db, "players", id);
   const snap = await getDoc(ref);
   const existingScore = snap.exists() && typeof snap.data().score === "number" ? snap.data().score : 0;
   await setDoc(ref, {
     name: clean,
+    avatar,
     score: existingScore,
     updatedAt: serverTimestamp()
   }, { merge: true });
-  return { id, name: clean, score: existingScore };
+  return { id, name: clean, avatar, score: existingScore };
 }
 
 export function subscribeGameState(callback) {
@@ -45,10 +52,11 @@ export function subscribeGameState(callback) {
 }
 
 export async function submitResponse(roundId, mode, payload) {
-  const { id, name } = getPlayerProfile();
+  const { id, name, avatar } = getPlayerProfile();
   await setDoc(doc(db, "submissions", id), {
     playerId: id,
     playerName: name,
+    playerAvatar: avatar,
     roundId,
     mode,
     clientTime: Date.now(),
@@ -67,7 +75,7 @@ export async function updateGameState(patch) {
 export async function syncScoresToGameState(players) {
   const scores = {};
   players.forEach((p) => {
-    scores[p.id] = { name: p.name, score: p.score || 0 };
+    scores[p.id] = { name: p.name, avatar: p.avatar || "🎅", score: p.score || 0 };
   });
   await setDoc(doc(db, "game", "currentState"), { scores }, { merge: true });
 }
