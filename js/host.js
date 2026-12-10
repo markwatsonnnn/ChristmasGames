@@ -1,7 +1,7 @@
 import { HOST_PIN } from "./firebase-config.js";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
-  adjustPlayerScore, removePlayer, syncScoresToGameState, resetAllScores
+  adjustPlayerScore, syncScoresToGameState, resetAllScores
 } from "./state.js";
 
 let selectedMode = "lobby";
@@ -51,11 +51,19 @@ export function initHost() {
     });
   });
 
-  document.getElementById("btn-reset-all-scores").addEventListener("click", async () => {
+  document.getElementById("btn-reset-all-scores").addEventListener("click", () => {
     if (!players.length) return;
-    if (confirm("Reset ALL players' cumulative scores back to 0?")) {
-      await resetAllScores(players);
-    }
+    document.getElementById("modal-confirm-reset").classList.remove("hidden");
+  });
+
+  document.getElementById("btn-cancel-reset").addEventListener("click", () => {
+    document.getElementById("modal-confirm-reset").classList.add("hidden");
+  });
+
+  document.getElementById("btn-confirm-reset").addEventListener("click", async () => {
+    document.getElementById("modal-confirm-reset").classList.add("hidden");
+    if (!players.length) return;
+    await resetAllScores(players);
   });
 }
 
@@ -163,15 +171,13 @@ function renderScoreboard() {
         <button class="btn-small" data-id="${p.id}" data-delta="-1">-1</button>
         <button class="btn-small" data-id="${p.id}" data-delta="1">+1</button>
         <button class="btn-small" data-id="${p.id}" data-delta="5">+5</button>
-        <button class="btn-small" data-id="${p.id}" data-del="1">✕</button>
       </div>
     </div>
   `).join("");
 
   board.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (btn.dataset.del) removePlayer(btn.dataset.id);
-      else adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta));
+      adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta));
     });
   });
 }

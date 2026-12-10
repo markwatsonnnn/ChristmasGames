@@ -33,7 +33,6 @@
     <div id="scorebar-leader" class="scorebar-leader"></div>
     <div id="scorebar-points" class="scorebar-points">0 PTS</div>
   </div>
-
   <main class="container">
     <section id="view-join" class="card parlor-card">
       <div class="ornament-divider">✦ 🎄 ✦</div>
@@ -52,6 +51,7 @@
       <input id="input-player-name" type="text" maxlength="24" placeholder="e.g. Uncle Bob / Team Elf" autocomplete="off" />
       <button id="btn-join" class="btn-primary" type="button">Enter the Parlor</button>
     </section>
+
     <section id="view-guest" class="hidden">
       <div class="card round-banner">
         <span id="guest-mode-badge" class="pill">LOBBY</span>
@@ -71,7 +71,6 @@
       <div id="panel-buzzer" class="card center hidden">
         <button id="btn-buzzer" class="buzzer-btn" type="button">BUZZ!</button>
       </div>
-
       <div id="panel-trivia" class="card hidden">
         <label for="input-trivia">Your Answer</label>
         <textarea id="input-trivia" rows="3" maxlength="200" placeholder="Type your answer..."></textarea>
@@ -147,6 +146,17 @@
       <div class="btn-row">
         <button id="btn-unlock-host" class="btn-primary" type="button">Unlock</button>
         <button id="btn-close-pin" class="btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-confirm-reset" class="modal hidden">
+    <div class="card modal-box">
+      <h3 class="serif gold-text">Reset All Scores?</h3>
+      <p class="muted">This will set every player's points back to 0. This cannot be undone.</p>
+      <div class="btn-row">
+        <button id="btn-confirm-reset" class="btn-primary" type="button">Yes, Reset All</button>
+        <button id="btn-cancel-reset" class="btn-ghost" type="button">Cancel</button>
       </div>
     </div>
   </div>

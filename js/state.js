@@ -1,6 +1,6 @@
 import { db } from "./firebase-config.js";
 import {
-  doc, collection, getDoc, setDoc, updateDoc, deleteDoc,
+  doc, collection, getDoc, setDoc, updateDoc,
   onSnapshot, serverTimestamp, increment
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
@@ -109,9 +109,4 @@ export async function resetAllScores(players) {
   await Promise.all(players.map((p) =>
     updateDoc(doc(db, "players", p.id), { score: 0, updatedAt: serverTimestamp() })
   ));
-}
-
-export async function removePlayer(playerId) {
-  await deleteDoc(doc(db, "players", playerId));
-  await deleteDoc(doc(db, "submissions", playerId));
 }
