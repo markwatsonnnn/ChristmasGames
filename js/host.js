@@ -1,7 +1,7 @@
 import { HOST_PIN } from "./firebase-config.js";
 import {
-  updateGameState, subscribeHostCollections,
-  unsubscribeHostCollections, adjustPlayerScore, removePlayer
+  updateGameState, subscribeHostCollections, unsubscribeHostCollections,
+  adjustPlayerScore, removePlayer, syncScoresToGameState, resetAllScores
 } from "./state.js";
 
 let selectedMode = "lobby";
@@ -9,7 +9,7 @@ let liveState = { mode: "lobby", roundId: "init", locked: false, revealed: false
 let players = [];
 let submissions = [];
 
-export function initHost(onExitHost) {
+export function initHost() {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
@@ -50,6 +50,13 @@ export function initHost(onExitHost) {
       locked: true
     });
   });
+
+  document.getElementById("btn-reset-all-scores").addEventListener("click", async () => {
+    if (!players.length) return;
+    if (confirm("Reset ALL players' cumulative scores back to 0?")) {
+      await resetAllScores(players);
+    }
+  });
 }
 
 export function verifyPin(pin) {
@@ -58,8 +65,15 @@ export function verifyPin(pin) {
 
 export function enterHostMode() {
   subscribeHostCollections(
-    (list) => { players = list; renderScoreboard(); },
-    (list) => { submissions = list; renderFeed(); }
+    (list) => {
+      players = list;
+      renderScoreboard();
+      syncScoresToGameState(list);
+    },
+    (list) => {
+      submissions = list;
+      renderFeed();
+    }
   );
 }
 
@@ -73,6 +87,20 @@ export function syncHostGameState(state) {
   document.getElementById("btn-toggle-reveal").textContent = state.revealed ? "Hide" : "Reveal";
   renderFeed();
 }
+function awardBtn(playerId) {
+  return `<button class="btn-small btn-award" data-award="${playerId}">+1 pt</button>`;
+}
+
+function wireAwardButtons(container) {
+  container.querySelectorAll("[data-award]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await adjustPlayerScore(btn.dataset.award, 1);
+      btn.textContent = "Added!";
+      setTimeout(() => { btn.textContent = "+1 pt"; }, 900);
+    });
+  });
+}
+
 function renderFeed() {
   const feed = document.getElementById("host-feed");
   const roundSubs = submissions.filter((s) => s.roundId === liveState.roundId);
@@ -94,9 +122,13 @@ function renderFeed() {
       const t = s.submittedAt?.toMillis?.() ?? s.clientTime;
       const delta = i === 0 ? "FIRST!" : `+${((t - first) / 1000).toFixed(2)}s`;
       return `<div class="feed-item ${i === 0 ? "winner" : ""}">
-        <strong>#${i + 1} ${esc(s.playerName)}</strong> — <span>${delta}</span>
+        <div class="feed-top">
+          <span><strong>#${i + 1} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span></span>
+          ${awardBtn(s.playerId)}
+        </div>
       </div>`;
     }).join("");
+    wireAwardButtons(feed);
     return;
   }
 
@@ -106,9 +138,14 @@ function renderFeed() {
   }
 
   if (liveState.mode === "trivia") {
-    feed.innerHTML = roundSubs.map((s) =>
-      `<div class="feed-item"><strong>${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</div>`
-    ).join("");
+    feed.innerHTML = roundSubs.map((s) => `
+      <div class="feed-item">
+        <div class="feed-top">
+          <span><strong>${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</span>
+          ${awardBtn(s.playerId)}
+        </div>
+      </div>
+    `).join("");
   } else if (liveState.mode === "price") {
     const target = liveState.actualPrice;
     const underOnly = liveState.withoutGoingOver;
@@ -121,16 +158,26 @@ function renderFeed() {
         if (diff < bestDiff) { bestDiff = diff; winnerId = s.playerId; }
       });
     }
-    feed.innerHTML = roundSubs.map((s) =>
-      `<div class="feed-item ${s.playerId === winnerId ? "winner" : ""}">
-        <strong>${esc(s.playerName)}:</strong> $${Number(s.numericGuess).toFixed(2)}
-      </div>`
-    ).join("");
+    feed.innerHTML = roundSubs.map((s) => `
+      <div class="feed-item ${s.playerId === winnerId ? "winner" : ""}">
+        <div class="feed-top">
+          <span><strong>${esc(s.playerName)}:</strong> $${Number(s.numericGuess).toFixed(2)}</span>
+          ${awardBtn(s.playerId)}
+        </div>
+      </div>
+    `).join("");
   } else if (liveState.mode === "pictionary") {
-    feed.innerHTML = roundSubs.map((s) =>
-      `<div class="feed-item"><strong>${esc(s.playerName)}</strong><img src="${s.drawingData}" alt="sketch"/></div>`
-    ).join("");
+    feed.innerHTML = roundSubs.map((s) => `
+      <div class="feed-item">
+        <div class="feed-top">
+          <strong>${esc(s.playerName)}</strong>
+          ${awardBtn(s.playerId)}
+        </div>
+        <img src="${s.drawingData}" alt="sketch"/>
+      </div>
+    `).join("");
   }
+  wireAwardButtons(feed);
 }
 
 function renderScoreboard() {
@@ -138,7 +185,7 @@ function renderScoreboard() {
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
   board.innerHTML = sorted.map((p) => `
     <div class="score-item">
-      <span><strong>${esc(p.name)}</strong>: ${p.score || 0} pts</span>
+      <span><strong>${esc(p.name)}</strong>: <span class="gold-text">${p.score || 0} pts</span></span>
       <div class="score-actions">
         <button class="btn-small" data-id="${p.id}" data-delta="-1">-1</button>
         <button class="btn-small" data-id="${p.id}" data-delta="1">+1</button>

@@ -1,8 +1,9 @@
 import { getPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
-import { initGuest, renderGuestState } from "./guest.js";
+import { initGuest, renderGuestState, updateLiveScoreBar } from "./guest.js";
 import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js";
 
 let isHost = sessionStorage.getItem("xmas_is_host") === "1";
+let latestScores = {};
 
 function showView(view) {
   ["view-join", "view-guest", "view-host"].forEach((id) => {
@@ -29,8 +30,7 @@ initHost();
 
 const profile = getPlayerProfile();
 if (profile.name) {
-  document.getElementById("player-badge").textContent = profile.name;
-  document.getElementById("player-badge").classList.remove("hidden");
+  updateLiveScoreBar(latestScores);
 }
 
 if (isHost) setHostActive(true);
@@ -39,9 +39,8 @@ else showView(profile.name ? "view-guest" : "view-join");
 document.getElementById("btn-join").addEventListener("click", async () => {
   const name = document.getElementById("input-player-name").value.trim();
   if (!name) return;
-  const saved = await registerPlayer(name);
-  document.getElementById("player-badge").textContent = saved.name;
-  document.getElementById("player-badge").classList.remove("hidden");
+  await registerPlayer(name);
+  updateLiveScoreBar(latestScores);
   showView("view-guest");
 });
 
@@ -67,6 +66,7 @@ document.getElementById("btn-unlock-host").addEventListener("click", () => {
 });
 
 subscribeGameState((state) => {
+  latestScores = state.scores || {};
   renderGuestState(state);
   syncHostGameState(state);
 });

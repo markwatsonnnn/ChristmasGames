@@ -1,6 +1,6 @@
 import { db } from "./firebase-config.js";
 import {
-  doc, collection, setDoc, updateDoc, deleteDoc,
+  doc, collection, getDoc, setDoc, updateDoc, deleteDoc,
   onSnapshot, serverTimestamp, increment
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
@@ -20,12 +20,15 @@ export async function registerPlayer(name) {
   const clean = name.trim().slice(0, 24);
   localStorage.setItem(NAME_KEY, clean);
   const { id } = getPlayerProfile();
-  await setDoc(doc(db, "players", id), {
+  const ref = doc(db, "players", id);
+  const snap = await getDoc(ref);
+  const existingScore = snap.exists() && typeof snap.data().score === "number" ? snap.data().score : 0;
+  await setDoc(ref, {
     name: clean,
-    score: 0,
+    score: existingScore,
     updatedAt: serverTimestamp()
   }, { merge: true });
-  return { id, name: clean };
+  return { id, name: clean, score: existingScore };
 }
 
 export function subscribeGameState(callback) {
@@ -35,7 +38,8 @@ export function subscribeGameState(callback) {
       roundId: "init",
       roundTitle: "Waiting for Host...",
       locked: false,
-      revealed: false
+      revealed: false,
+      scores: {}
     });
   });
 }
@@ -58,6 +62,14 @@ export async function updateGameState(patch) {
     ...patch,
     updatedAt: serverTimestamp()
   }, { merge: true });
+}
+
+export async function syncScoresToGameState(players) {
+  const scores = {};
+  players.forEach((p) => {
+    scores[p.id] = { name: p.name, score: p.score || 0 };
+  });
+  await setDoc(doc(db, "game", "currentState"), { scores }, { merge: true });
 }
 
 let unsubPlayers = null;
@@ -83,6 +95,12 @@ export async function adjustPlayerScore(playerId, delta) {
     score: increment(delta),
     updatedAt: serverTimestamp()
   });
+}
+
+export async function resetAllScores(players) {
+  await Promise.all(players.map((p) =>
+    updateDoc(doc(db, "players", p.id), { score: 0, updatedAt: serverTimestamp() })
+  ));
 }
 
 export async function removePlayer(playerId) {

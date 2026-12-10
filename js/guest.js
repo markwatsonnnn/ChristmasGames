@@ -1,9 +1,11 @@
-import { submitResponse } from "./state.js";
+import { getPlayerProfile, submitResponse } from "./state.js";
 
 let currentState = null;
 let lastRoundId = null;
+let lastKnownScore = null;
 let hasSubmitted = false;
-let brushColor = "#111111";
+let brushColor = "#1c110c";
+let strokes = [];
 
 const panels = ["lobby", "buzzer", "trivia", "price", "pictionary"];
 
@@ -48,6 +50,8 @@ export function initGuest() {
 }
 export function renderGuestState(state) {
   currentState = state;
+  updateLiveScoreBar(state.scores || {});
+
   const isNewRound = state.roundId !== lastRoundId;
   if (isNewRound) {
     lastRoundId = state.roundId;
@@ -74,6 +78,51 @@ export function renderGuestState(state) {
   else if (!locked && !hasSubmitted) setStatus("");
 }
 
+export function updateLiveScoreBar(scoresMap) {
+  const { id, name } = getPlayerProfile();
+  if (!name) return;
+
+  const bar = document.getElementById("live-scorebar");
+  bar.classList.remove("hidden");
+
+  const entries = Object.entries(scoresMap)
+    .map(([pid, data]) => ({ id: pid, name: data.name, score: data.score || 0 }))
+    .sort((a, b) => b.score - a.score);
+
+  const myIndex = entries.findIndex((e) => e.id === id);
+  const myScore = myIndex >= 0 ? entries[myIndex].score : 0;
+  const myRank = myIndex >= 0 ? myIndex + 1 : entries.length + 1;
+
+  document.getElementById("scorebar-name").textContent = name;
+  document.getElementById("scorebar-rank").textContent = `#${myRank}`;
+  document.getElementById("scorebar-points").textContent = `${myScore} ${myScore === 1 ? "PT" : "PTS"}`;
+
+  if (lastKnownScore !== null && myScore > lastKnownScore) {
+    bar.classList.add("pulse");
+    setTimeout(() => bar.classList.remove("pulse"), 700);
+  }
+  lastKnownScore = myScore;
+
+  const leaderEl = document.getElementById("scorebar-leader");
+  if (entries.length > 0 && entries[0].score > 0) {
+    leaderEl.textContent = entries[0].id === id ? "👑 In the lead!" : `👑 ${entries[0].name} (${entries[0].score})`;
+  } else {
+    leaderEl.textContent = "";
+  }
+
+  const board = document.getElementById("guest-leaderboard");
+  if (!entries.length) {
+    board.innerHTML = `<p class="muted">Scores will appear here once the Host opens the board.</p>`;
+    return;
+  }
+  board.innerHTML = entries.map((p, i) => `
+    <div class="score-item ${p.id === id ? "me" : ""}">
+      <span><strong>#${i + 1} ${esc(p.name)}</strong></span>
+      <span class="gold-text"><strong>${p.score} pts</strong></span>
+    </div>
+  `).join("");
+}
+
 function setStatus(msg) {
   document.getElementById("guest-status-msg").textContent = msg;
 }
@@ -89,17 +138,32 @@ function resetInputs() {
 }
 
 function clearCanvas() {
+  strokes = [];
+  redrawCanvas();
+}
+
+function redrawCanvas() {
   const canvas = document.getElementById("sketch-canvas");
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = "#fdfaf2";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  strokes.forEach((s) => {
+    if (s.points.length < 2) return;
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = s.color;
+    ctx.moveTo(s.points[0].x, s.points[0].y);
+    s.points.slice(1).forEach((pt) => ctx.lineTo(pt.x, pt.y));
+    ctx.stroke();
+  });
 }
 
 function setupCanvas() {
   const canvas = document.getElementById("sketch-canvas");
   const ctx = canvas.getContext("2d");
   clearCanvas();
-  let drawing = false;
+  let currentStroke = null;
 
   const getPos = (e) => {
     const r = canvas.getBoundingClientRect();
@@ -110,22 +174,24 @@ function setupCanvas() {
   };
 
   canvas.addEventListener("pointerdown", (e) => {
-    drawing = true;
     const p = getPos(e);
+    currentStroke = { color: brushColor, points: [p] };
+    strokes.push(currentStroke);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!drawing) return;
+    if (!currentStroke) return;
     const p = getPos(e);
+    currentStroke.points.push(p);
     ctx.lineWidth = 4;
     ctx.lineCap = "round";
-    ctx.strokeStyle = brushColor;
+    ctx.strokeStyle = currentStroke.color;
     ctx.lineTo(p.x, p.y);
     ctx.stroke();
   });
   ["pointerup", "pointercancel"].forEach((ev) =>
-    canvas.addEventListener(ev, () => { drawing = false; })
+    canvas.addEventListener(ev, () => { currentStroke = null; })
   );
 
   document.querySelectorAll(".swatch").forEach((sw) => {
@@ -135,5 +201,15 @@ function setupCanvas() {
       brushColor = sw.dataset.color;
     });
   });
+  document.getElementById("btn-undo-canvas").addEventListener("click", () => {
+    strokes.pop();
+    redrawCanvas();
+  });
   document.getElementById("btn-clear-canvas").addEventListener("click", clearCanvas);
+}
+
+function esc(str) {
+  return String(str).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
 }
