@@ -4,6 +4,7 @@ let currentState = null;
 let lastRoundId = null;
 let lastUnlockedAt = null;
 let lastKnownScore = null;
+let toastTimer = null;
 let hasSubmitted = false;
 let submittedSummary = "";
 let selectedAvatar = "🎅";
@@ -16,6 +17,15 @@ function vibrate(pattern) {
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
     try { navigator.vibrate(pattern); } catch (_) {}
   }
+}
+
+function showScoreToast(gained, newTotal) {
+  const toast = document.getElementById("score-toast");
+  const ptsWord = gained === 1 ? "Point" : "Points";
+  toast.textContent = `🎉 +${gained} ${ptsWord}! You now have ${newTotal} pts`;
+  toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
 }
 
 export function getSelectedAvatar() {
@@ -47,6 +57,7 @@ export function initGuest() {
     hasSubmitted = true;
     vibrate(120);
     const btn = document.getElementById("btn-buzzer");
+    btn.classList.remove("locked");
     btn.classList.add("buzzed");
     btn.textContent = "BUZZED!";
     btn.disabled = true;
@@ -140,7 +151,21 @@ export function renderGuestState(state) {
   updatePanelVisibility();
 
   const locked = Boolean(state.locked);
-  document.getElementById("btn-buzzer").disabled = locked || hasSubmitted;
+  const buzzerBtn = document.getElementById("btn-buzzer");
+  buzzerBtn.disabled = locked || hasSubmitted;
+  if (hasSubmitted) {
+    buzzerBtn.classList.add("buzzed");
+    buzzerBtn.classList.remove("locked");
+    buzzerBtn.textContent = "BUZZED!";
+  } else if (locked) {
+    buzzerBtn.classList.remove("buzzed");
+    buzzerBtn.classList.add("locked");
+    buzzerBtn.textContent = "🔒 LOCKED";
+  } else {
+    buzzerBtn.classList.remove("buzzed", "locked");
+    buzzerBtn.textContent = "BUZZ!";
+  }
+
   document.getElementById("input-trivia").disabled = locked;
   document.getElementById("btn-submit-trivia").disabled = locked;
   document.getElementById("input-price").disabled = locked;
@@ -185,8 +210,11 @@ export function updateLiveScoreBar(scoresMap) {
   document.getElementById("scorebar-points").textContent = `${myScore} ${myScore === 1 ? "PT" : "PTS"}`;
 
   if (lastKnownScore !== null && myScore > lastKnownScore) {
+    const gained = myScore - lastKnownScore;
+    vibrate([60, 40, 100]);
     bar.classList.add("pulse");
     setTimeout(() => bar.classList.remove("pulse"), 700);
+    showScoreToast(gained, myScore);
   }
   lastKnownScore = myScore;
 
@@ -218,7 +246,7 @@ function setStatus(msg) {
 
 function resetInputs() {
   const btn = document.getElementById("btn-buzzer");
-  btn.classList.remove("buzzed");
+  btn.classList.remove("buzzed", "locked");
   btn.textContent = "BUZZ!";
   btn.disabled = false;
   document.getElementById("buzzer-sent-box").classList.add("hidden");

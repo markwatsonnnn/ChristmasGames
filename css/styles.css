@@ -261,3 +261,33 @@ select {
   border-radius: 999px;
   margin-bottom: 10px;
 }
+
+.score-toast {
+  position: fixed; top: 96px; left: 50%; transform: translateX(-50%);
+  z-index: 60; width: calc(100% - 32px); max-width: 380px;
+  background: linear-gradient(135deg, #214d36, #143021);
+  border: 2px solid var(--gold-bright); border-radius: 14px;
+  padding: 12px 16px; text-align: center;
+  color: var(--gold-bright); font-weight: 800; font-size: 1.05rem;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+  animation: toastPop 0.25s ease-out;
+}
+@keyframes toastPop {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.buzzer-btn:not(:disabled):not(.buzzed) {
+  animation: buzzerPulse 1.8s infinite ease-in-out;
+}
+@keyframes buzzerPulse {
+  0%, 100% { box-shadow: 0 10px 0 #3d070a, 0 0 0 0 rgba(242, 214, 138, 0.45); }
+  50% { box-shadow: 0 10px 0 #3d070a, 0 0 0 14px rgba(242, 214, 138, 0); }
+}
+.buzzer-btn.locked {
+  background: radial-gradient(circle at 30% 30%, #3a2a22, #1c130f);
+  border-color: rgba(212, 175, 90, 0.32);
+  color: var(--muted);
+  box-shadow: 0 4px 0 #0f0906;
+  font-size: 1.55rem;
+  cursor: not-allowed;
+}

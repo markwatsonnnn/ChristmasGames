@@ -18,6 +18,41 @@ let players = [];
 let submissions = [];
 let pendingKickPlayer = null;
 let pendingRoundPatch = null;
+let soundEnabled = localStorage.getItem("xmas_host_sound") !== "0";
+let audioCtx = null;
+let chimedRoundId = null;
+
+function unlockAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+}
+
+function playBellChime() {
+  if (!soundEnabled) return;
+  unlockAudio();
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  [1318.5, 1975.5].forEach((freq, idx) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+    gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+    gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now + idx * 0.11);
+    osc.stop(now + idx * 0.11 + 0.8);
+  });
+}
+
+function updateSoundButton() {
+  const btn = document.getElementById("btn-toggle-sound");
+  if (btn) btn.textContent = soundEnabled ? "🔔 Chime: ON" : "🔕 Chime: OFF";
+}
 
 function buildRoundPayload(mode, title) {
   const payload = {
@@ -37,7 +72,6 @@ function buildRoundPayload(mode, title) {
   }
   return payload;
 }
-
 function updateHostControlsVisibility() {
   const isLobbySelected = selectedMode === "lobby";
   const isLiveGame = liveState.mode !== "lobby";
@@ -49,6 +83,7 @@ function updateHostControlsVisibility() {
   const startBtn = document.getElementById("btn-start-round");
   const nextBtn = document.getElementById("btn-next-question");
   const activeRow = document.getElementById("host-active-controls");
+  const revealBtn = document.getElementById("btn-toggle-reveal");
 
   if (isLobbySelected) {
     startBtn.textContent = isLiveGame ? "Return to Lobby" : "Currently in Lobby";
@@ -63,11 +98,22 @@ function updateHostControlsVisibility() {
     const showRoundActions = isLiveGame && liveState.mode === selectedMode;
     nextBtn.classList.toggle("hidden", !showRoundActions);
     activeRow.classList.toggle("hidden", !showRoundActions);
+    revealBtn.classList.toggle("hidden", liveState.mode === "buzzer");
   }
 }
+
 export function initHost() {
+  updateSoundButton();
+  document.getElementById("btn-toggle-sound").addEventListener("click", () => {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem("xmas_host_sound", soundEnabled ? "1" : "0");
+    updateSoundButton();
+    if (soundEnabled) playBellChime();
+  });
+
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      unlockAudio();
       document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       selectedMode = btn.dataset.mode;
@@ -76,6 +122,7 @@ export function initHost() {
   });
 
   document.getElementById("btn-start-round").addEventListener("click", () => {
+    unlockAudio();
     if (selectedMode === "lobby" && liveState.mode === "lobby") return;
     const title = selectedMode === "lobby"
       ? "Lobby"
@@ -93,13 +140,13 @@ export function initHost() {
         : `Switch from ${fromLabel} to ${toLabel}? Any current round responses will be cleared.`;
     document.getElementById("modal-confirm-mode").classList.remove("hidden");
   });
-
   document.getElementById("btn-cancel-mode").addEventListener("click", () => {
     pendingRoundPatch = null;
     document.getElementById("modal-confirm-mode").classList.add("hidden");
   });
 
   document.getElementById("btn-confirm-mode").addEventListener("click", async () => {
+    unlockAudio();
     document.getElementById("modal-confirm-mode").classList.add("hidden");
     if (!pendingRoundPatch) return;
     const patch = pendingRoundPatch;
@@ -108,6 +155,7 @@ export function initHost() {
   });
 
   document.getElementById("btn-next-question").addEventListener("click", async () => {
+    unlockAudio();
     if (liveState.mode === "lobby") return;
     const titleInput = document.getElementById("host-round-title").value.trim();
     const title = titleInput || liveState.roundTitle || MODE_LABELS[liveState.mode];
@@ -116,7 +164,9 @@ export function initHost() {
     btn.textContent = "Cleared!";
     setTimeout(() => { btn.textContent = "Next Question"; }, 850);
   });
+
   document.getElementById("btn-toggle-lock").addEventListener("click", async () => {
+    unlockAudio();
     const nextLocked = !liveState.locked;
     const patch = { locked: nextLocked };
     if (!nextLocked) patch.unlockedAt = Date.now();
@@ -166,12 +216,12 @@ export function initHost() {
     await kickPlayer(idToKick);
   });
 }
-
 export function verifyPin(pin) {
   return pin === HOST_PIN;
 }
 
 export function enterHostMode() {
+  let initialSnap = true;
   subscribeHostCollections(
     (list) => {
       players = list;
@@ -183,6 +233,11 @@ export function enterHostMode() {
     },
     (list) => {
       submissions = list;
+      if (initialSnap) {
+        initialSnap = false;
+        const existing = list.filter((s) => s.roundId === liveState.roundId);
+        if (existing.length > 0) chimedRoundId = liveState.roundId;
+      }
       renderFeed();
     }
   );
@@ -199,6 +254,7 @@ export function syncHostGameState(state) {
   updateHostControlsVisibility();
   renderFeed();
 }
+
 function renderArtistDropdown() {
   const select = document.getElementById("host-pictionary-artist");
   const prev = select.value;
@@ -235,6 +291,29 @@ function renderFeed() {
     waitingBar.classList.add("hidden");
   }
 
+  if (liveState.mode === "buzzer") {
+    if (!roundSubs.length) {
+      feed.innerHTML = `<p class="muted">Waiting for the first buzz...</p>`;
+      return;
+    }
+    if (chimedRoundId !== liveState.roundId) {
+      chimedRoundId = liveState.roundId;
+      playBellChime();
+    }
+    const sorted = [...roundSubs].sort((a, b) =>
+      (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime)
+    );
+    const first = sorted[0].submittedAt?.toMillis?.() ?? sorted[0].clientTime;
+    feed.innerHTML = sorted.map((s, i) => {
+      const t = s.submittedAt?.toMillis?.() ?? s.clientTime;
+      const delta = i === 0 ? "FIRST!" : `+${((t - first) / 1000).toFixed(2)}s`;
+      return `<div class="feed-item ${i === 0 ? "winner" : ""}">
+        <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
+      </div>`;
+    }).join("");
+    return;
+  }
+
   if (liveState.mode === "pictionary") {
     const artistSub = roundSubs.find((s) => s.role === "artist" || s.drawingData);
     const guesses = roundSubs
@@ -266,21 +345,6 @@ function renderFeed() {
 
   if (!roundSubs.length) {
     feed.innerHTML = `<p class="muted">No submissions yet for this round.</p>`;
-    return;
-  }
-
-  if (liveState.mode === "buzzer") {
-    const sorted = [...roundSubs].sort((a, b) =>
-      (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime)
-    );
-    const first = sorted[0].submittedAt?.toMillis?.() ?? sorted[0].clientTime;
-    feed.innerHTML = sorted.map((s, i) => {
-      const t = s.submittedAt?.toMillis?.() ?? s.clientTime;
-      const delta = i === 0 ? "FIRST!" : `+${((t - first) / 1000).toFixed(2)}s`;
-      return `<div class="feed-item ${i === 0 ? "winner" : ""}">
-        <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
-      </div>`;
-    }).join("");
     return;
   }
 
