@@ -89,6 +89,7 @@ function updatePanelVisibility() {
   const mode = currentState.mode;
   const showSentCard = hasSubmitted && mode !== "lobby" && mode !== "buzzer";
 
+  document.getElementById("guest-round-banner").classList.toggle("hidden", mode === "lobby");
   document.getElementById("panel-submitted").classList.toggle("hidden", !showSentCard);
   panels.forEach((m) => {
     const hide = showSentCard || m !== mode;
@@ -170,6 +171,10 @@ export function updateLiveScoreBar(scoresMap) {
       score: data.score || 0
     }))
     .sort((a, b) => (b.score - a.score) || a.name.localeCompare(b.name));
+
+  const count = entries.length;
+  document.getElementById("lobby-player-count").textContent =
+    count === 1 ? "🎄 1 player has joined" : `🎄 ${count} players have joined`;
 
   const myIndex = entries.findIndex((e) => e.id === id);
   const myScore = myIndex >= 0 ? entries[myIndex].score : 0;

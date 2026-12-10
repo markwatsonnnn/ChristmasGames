@@ -249,3 +249,15 @@ select {
 .secret-label { display: block; font-size: 0.72rem; font-weight: 800; color: var(--gold); letter-spacing: 0.05em; }
 .secret-word { font-size: 1.3rem; font-weight: 800; color: var(--gold-bright); margin-top: 4px; }
 .guesser-banner { font-size: 0.95rem; line-height: 1.4; margin: 0 0 10px; color: var(--ivory); }
+
+.lobby-count-badge {
+  display: inline-block;
+  background: linear-gradient(135deg, var(--evergreen-bright), var(--evergreen));
+  border: 1px solid var(--gold);
+  color: var(--gold-bright);
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 7px 16px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}

@@ -4,11 +4,20 @@ import {
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
 } from "./state.js";
 
+const MODE_LABELS = {
+  lobby: "Lobby",
+  buzzer: "Buzzer",
+  trivia: "Trivia",
+  price: "Price Guess",
+  pictionary: "Pictionary"
+};
+
 let selectedMode = "lobby";
 let liveState = { mode: "lobby", roundId: "init", locked: false, revealed: false };
 let players = [];
 let submissions = [];
 let pendingKickPlayer = null;
+let pendingRoundPatch = null;
 
 function buildRoundPayload(mode, title) {
   const payload = {
@@ -29,27 +38,80 @@ function buildRoundPayload(mode, title) {
   return payload;
 }
 
+function updateHostControlsVisibility() {
+  const isLobbySelected = selectedMode === "lobby";
+  const isLiveGame = liveState.mode !== "lobby";
+
+  document.getElementById("host-round-title").classList.toggle("hidden", isLobbySelected);
+  document.getElementById("host-price-controls").classList.toggle("hidden", selectedMode !== "price");
+  document.getElementById("host-pictionary-controls").classList.toggle("hidden", selectedMode !== "pictionary");
+
+  const startBtn = document.getElementById("btn-start-round");
+  const nextBtn = document.getElementById("btn-next-question");
+  const activeRow = document.getElementById("host-active-controls");
+
+  if (isLobbySelected) {
+    startBtn.textContent = isLiveGame ? "Return to Lobby" : "Currently in Lobby";
+    startBtn.disabled = !isLiveGame;
+    nextBtn.classList.add("hidden");
+    activeRow.classList.add("hidden");
+  } else {
+    startBtn.textContent = isLiveGame && liveState.mode !== selectedMode
+      ? `Switch to ${MODE_LABELS[selectedMode]}`
+      : "Start Round";
+    startBtn.disabled = false;
+    const showRoundActions = isLiveGame && liveState.mode === selectedMode;
+    nextBtn.classList.toggle("hidden", !showRoundActions);
+    activeRow.classList.toggle("hidden", !showRoundActions);
+  }
+}
 export function initHost() {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       selectedMode = btn.dataset.mode;
-      document.getElementById("host-price-controls").classList.toggle("hidden", selectedMode !== "price");
-      document.getElementById("host-pictionary-controls").classList.toggle("hidden", selectedMode !== "pictionary");
+      updateHostControlsVisibility();
     });
   });
 
-  document.getElementById("btn-start-round").addEventListener("click", async () => {
-    const title = document.getElementById("host-round-title").value.trim() || selectedMode.toUpperCase();
-    await updateGameState(buildRoundPayload(selectedMode, title));
+  document.getElementById("btn-start-round").addEventListener("click", () => {
+    if (selectedMode === "lobby" && liveState.mode === "lobby") return;
+    const title = selectedMode === "lobby"
+      ? "Lobby"
+      : (document.getElementById("host-round-title").value.trim() || MODE_LABELS[selectedMode]);
+
+    pendingRoundPatch = buildRoundPayload(selectedMode, title);
+    const fromLabel = MODE_LABELS[liveState.mode] || "Lobby";
+    const toLabel = MODE_LABELS[selectedMode];
+
+    document.getElementById("confirm-mode-title").textContent =
+      selectedMode === "lobby" ? "Return to Lobby?" : `Start ${toLabel}?`;
+    document.getElementById("confirm-mode-msg").textContent =
+      selectedMode === "lobby"
+        ? `End ${fromLabel} and return all players to the Lobby?`
+        : `Switch from ${fromLabel} to ${toLabel}? Any current round responses will be cleared.`;
+    document.getElementById("modal-confirm-mode").classList.remove("hidden");
+  });
+
+  document.getElementById("btn-cancel-mode").addEventListener("click", () => {
+    pendingRoundPatch = null;
+    document.getElementById("modal-confirm-mode").classList.add("hidden");
+  });
+
+  document.getElementById("btn-confirm-mode").addEventListener("click", async () => {
+    document.getElementById("modal-confirm-mode").classList.add("hidden");
+    if (!pendingRoundPatch) return;
+    const patch = pendingRoundPatch;
+    pendingRoundPatch = null;
+    await updateGameState(patch);
   });
 
   document.getElementById("btn-next-question").addEventListener("click", async () => {
-    const activeMode = liveState.mode !== "lobby" ? liveState.mode : selectedMode;
+    if (liveState.mode === "lobby") return;
     const titleInput = document.getElementById("host-round-title").value.trim();
-    const title = titleInput || liveState.roundTitle || activeMode.toUpperCase();
-    await updateGameState(buildRoundPayload(activeMode, title));
+    const title = titleInput || liveState.roundTitle || MODE_LABELS[liveState.mode];
+    await updateGameState(buildRoundPayload(liveState.mode, title));
     const btn = document.getElementById("btn-next-question");
     btn.textContent = "Cleared!";
     setTimeout(() => { btn.textContent = "Next Question"; }, 850);
@@ -134,6 +196,7 @@ export function syncHostGameState(state) {
   liveState = state;
   document.getElementById("btn-toggle-lock").textContent = state.locked ? "Unlock" : "Lock";
   document.getElementById("btn-toggle-reveal").textContent = state.revealed ? "Hide" : "Reveal";
+  updateHostControlsVisibility();
   renderFeed();
 }
 function renderArtistDropdown() {
