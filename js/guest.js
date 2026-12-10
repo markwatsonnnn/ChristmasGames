@@ -93,9 +93,12 @@ export function renderGuestState(state) {
 
 export function updateLiveScoreBar(scoresMap) {
   const { id, name, avatar } = getPlayerProfile();
-  if (!name) return;
-
   const bar = document.getElementById("live-scorebar");
+  if (!name) {
+    bar.classList.add("hidden");
+    return;
+  }
+
   bar.classList.remove("hidden");
 
   const entries = Object.entries(scoresMap)
@@ -105,7 +108,7 @@ export function updateLiveScoreBar(scoresMap) {
       avatar: data.avatar || "🎅",
       score: data.score || 0
     }))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => (b.score - a.score) || a.name.localeCompare(b.name));
 
   const myIndex = entries.findIndex((e) => e.id === id);
   const myScore = myIndex >= 0 ? entries[myIndex].score : 0;
@@ -132,7 +135,7 @@ export function updateLiveScoreBar(scoresMap) {
 
   const board = document.getElementById("guest-leaderboard");
   if (!entries.length) {
-    board.innerHTML = `<p class="muted">Scores will appear here once the Host opens the board.</p>`;
+    board.innerHTML = `<p class="muted">Waiting for players to join...</p>`;
     return;
   }
   board.innerHTML = entries.map((p, i) => `

@@ -1,13 +1,14 @@
 import { HOST_PIN } from "./firebase-config.js";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
-  adjustPlayerScore, syncScoresToGameState, resetAllScores
+  adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
 } from "./state.js";
 
 let selectedMode = "lobby";
 let liveState = { mode: "lobby", roundId: "init", locked: false, revealed: false };
 let players = [];
 let submissions = [];
+let pendingKickPlayer = null;
 
 export function initHost() {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
@@ -32,6 +33,22 @@ export function initHost() {
     });
   });
 
+  document.getElementById("btn-next-question").addEventListener("click", async () => {
+    const activeMode = liveState.mode !== "lobby" ? liveState.mode : selectedMode;
+    const titleInput = document.getElementById("host-round-title").value.trim();
+    const title = titleInput || liveState.roundTitle || activeMode.toUpperCase();
+    await updateGameState({
+      mode: activeMode,
+      roundId: "r_" + Date.now(),
+      roundTitle: title,
+      locked: false,
+      revealed: false,
+      actualPrice: null
+    });
+    const btn = document.getElementById("btn-next-question");
+    btn.textContent = "Cleared!";
+    setTimeout(() => { btn.textContent = "Next Question"; }, 850);
+  });
   document.getElementById("btn-toggle-lock").addEventListener("click", async () => {
     await updateGameState({ locked: !liveState.locked });
   });
@@ -65,6 +82,19 @@ export function initHost() {
     if (!players.length) return;
     await resetAllScores(players);
   });
+
+  document.getElementById("btn-cancel-kick").addEventListener("click", () => {
+    pendingKickPlayer = null;
+    document.getElementById("modal-confirm-kick").classList.add("hidden");
+  });
+
+  document.getElementById("btn-confirm-kick").addEventListener("click", async () => {
+    document.getElementById("modal-confirm-kick").classList.add("hidden");
+    if (!pendingKickPlayer) return;
+    const idToKick = pendingKickPlayer.id;
+    pendingKickPlayer = null;
+    await kickPlayer(idToKick);
+  });
 }
 
 export function verifyPin(pin) {
@@ -76,6 +106,8 @@ export function enterHostMode() {
     (list) => {
       players = list;
       renderScoreboard();
+      renderActivePlayers();
+      renderFeed();
       syncScoresToGameState(list);
     },
     (list) => {
@@ -97,8 +129,26 @@ export function syncHostGameState(state) {
 }
 function renderFeed() {
   const feed = document.getElementById("host-feed");
+  const waitingBar = document.getElementById("host-waiting-bar");
   const roundSubs = submissions.filter((s) => s.roundId === liveState.roundId);
-  document.getElementById("host-submission-count").textContent = roundSubs.length;
+  document.getElementById("host-submission-count").textContent =
+    players.length ? `${roundSubs.length} / ${players.length}` : `${roundSubs.length}`;
+
+  if (liveState.mode !== "lobby" && players.length > 0) {
+    waitingBar.classList.remove("hidden");
+    const answeredIds = new Set(roundSubs.map((s) => s.playerId));
+    const waiting = players.filter((p) => !answeredIds.has(p.id));
+    if (waiting.length === 0) {
+      waitingBar.classList.add("all-in");
+      waitingBar.textContent = `✅ All ${players.length} players have responded!`;
+    } else {
+      waitingBar.classList.remove("all-in");
+      const names = waiting.map((p) => `${esc(p.avatar || "🎅")} ${esc(p.name)}`).join(", ");
+      waitingBar.innerHTML = `⏳ <strong>Waiting on (${waiting.length}):</strong> ${names}`;
+    }
+  } else {
+    waitingBar.classList.add("hidden");
+  }
 
   if (!roundSubs.length) {
     feed.innerHTML = `<p class="muted">No submissions yet for this round.</p>`;
@@ -163,7 +213,13 @@ function renderFeed() {
 
 function renderScoreboard() {
   const board = document.getElementById("host-scoreboard");
-  const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
+  if (!players.length) {
+    board.innerHTML = `<p class="muted">No players have joined yet.</p>`;
+    return;
+  }
+  const sorted = [...players].sort((a, b) =>
+    ((b.score || 0) - (a.score || 0)) || (a.name || "").localeCompare(b.name || "")
+  );
   board.innerHTML = sorted.map((p) => `
     <div class="score-item">
       <span><strong>${esc(p.avatar || "🎅")} ${esc(p.name)}</strong>: <span class="gold-text">${p.score || 0} pts</span></span>
@@ -178,6 +234,30 @@ function renderScoreboard() {
   board.querySelectorAll("button").forEach((btn) => {
     btn.addEventListener("click", () => {
       adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta));
+    });
+  });
+}
+
+function renderActivePlayers() {
+  const listEl = document.getElementById("host-active-players");
+  document.getElementById("host-player-count").textContent = players.length;
+  if (!players.length) {
+    listEl.innerHTML = `<p class="muted">Waiting for guests to join...</p>`;
+    return;
+  }
+  const sorted = [...players].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  listEl.innerHTML = sorted.map((p) => `
+    <div class="score-item">
+      <span><strong>${esc(p.avatar || "🎅")} ${esc(p.name)}</strong></span>
+      <button class="btn-ghost danger-ghost" data-kick-id="${p.id}" data-kick-name="${esc(p.name)}">Kick</button>
+    </div>
+  `).join("");
+
+  listEl.querySelectorAll("[data-kick-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pendingKickPlayer = { id: btn.dataset.kickId, name: btn.dataset.kickName };
+      document.getElementById("kick-player-name").textContent = btn.dataset.kickName;
+      document.getElementById("modal-confirm-kick").classList.remove("hidden");
     });
   });
 }

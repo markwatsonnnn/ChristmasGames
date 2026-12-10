@@ -1,12 +1,13 @@
 import { db } from "./firebase-config.js";
 import {
-  doc, collection, getDoc, setDoc, updateDoc,
+  doc, collection, getDoc, setDoc, updateDoc, deleteDoc, deleteField,
   onSnapshot, serverTimestamp, increment
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const ID_KEY = "xmas_player_id";
 const NAME_KEY = "xmas_player_name";
 const AVATAR_KEY = "xmas_player_avatar";
+const JOINED_AT_KEY = "xmas_joined_at";
 
 export function getPlayerProfile() {
   let id = localStorage.getItem(ID_KEY);
@@ -17,27 +18,41 @@ export function getPlayerProfile() {
   return {
     id,
     name: localStorage.getItem(NAME_KEY) || "",
-    avatar: localStorage.getItem(AVATAR_KEY) || "🎅"
+    avatar: localStorage.getItem(AVATAR_KEY) || "🎅",
+    joinedAt: Number(localStorage.getItem(JOINED_AT_KEY) || 0)
   };
+}
+
+export function clearPlayerProfile() {
+  localStorage.removeItem(NAME_KEY);
+  localStorage.removeItem(AVATAR_KEY);
+  localStorage.removeItem(JOINED_AT_KEY);
 }
 
 export async function registerPlayer(name, avatar = "🎅") {
   const clean = name.trim().slice(0, 24);
   localStorage.setItem(NAME_KEY, clean);
   localStorage.setItem(AVATAR_KEY, avatar);
+  localStorage.setItem(JOINED_AT_KEY, String(Date.now()));
   const { id } = getPlayerProfile();
   const ref = doc(db, "players", id);
   const snap = await getDoc(ref);
   const existingScore = snap.exists() && typeof snap.data().score === "number" ? snap.data().score : 0;
+
   await setDoc(ref, {
     name: clean,
     avatar,
     score: existingScore,
     updatedAt: serverTimestamp()
   }, { merge: true });
+
+  await setDoc(doc(db, "game", "currentState"), {
+    scores: { [id]: { name: clean, avatar, score: existingScore } },
+    kicked: { [id]: deleteField() }
+  }, { merge: true });
+
   return { id, name: clean, avatar, score: existingScore };
 }
-
 export function subscribeGameState(callback) {
   return onSnapshot(doc(db, "game", "currentState"), (snap) => {
     callback(snap.exists() ? snap.data() : {
@@ -46,7 +61,8 @@ export function subscribeGameState(callback) {
       roundTitle: "Waiting for Host...",
       locked: false,
       revealed: false,
-      scores: {}
+      scores: {},
+      kicked: {}
     });
   });
 }
@@ -77,7 +93,9 @@ export async function syncScoresToGameState(players) {
   players.forEach((p) => {
     scores[p.id] = { name: p.name, avatar: p.avatar || "🎅", score: p.score || 0 };
   });
-  await setDoc(doc(db, "game", "currentState"), { scores }, { merge: true });
+  await updateDoc(doc(db, "game", "currentState"), { scores }).catch(async () => {
+    await setDoc(doc(db, "game", "currentState"), { scores }, { merge: true });
+  });
 }
 
 let unsubPlayers = null;
@@ -109,4 +127,13 @@ export async function resetAllScores(players) {
   await Promise.all(players.map((p) =>
     updateDoc(doc(db, "players", p.id), { score: 0, updatedAt: serverTimestamp() })
   ));
+}
+
+export async function kickPlayer(playerId) {
+  await deleteDoc(doc(db, "players", playerId));
+  await deleteDoc(doc(db, "submissions", playerId));
+  await setDoc(doc(db, "game", "currentState"), {
+    scores: { [playerId]: deleteField() },
+    kicked: { [playerId]: Date.now() }
+  }, { merge: true });
 }

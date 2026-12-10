@@ -1,4 +1,4 @@
-import { getPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
+import { getPlayerProfile, clearPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
 import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js";
 import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js";
 
@@ -39,6 +39,7 @@ else showView(profile.name ? "view-guest" : "view-join");
 document.getElementById("btn-join").addEventListener("click", async () => {
   const name = document.getElementById("input-player-name").value.trim();
   if (!name) return;
+  document.getElementById("join-notice").classList.add("hidden");
   await registerPlayer(name, getSelectedAvatar());
   updateLiveScoreBar(latestScores);
   showView("view-guest");
@@ -66,6 +67,16 @@ document.getElementById("btn-unlock-host").addEventListener("click", () => {
 });
 
 subscribeGameState((state) => {
+  const current = getPlayerProfile();
+  const kickedAt = state.kicked?.[current.id];
+  if (current.name && kickedAt && kickedAt > current.joinedAt) {
+    clearPlayerProfile();
+    document.getElementById("live-scorebar").classList.add("hidden");
+    document.getElementById("input-player-name").value = "";
+    document.getElementById("join-notice").classList.remove("hidden");
+    if (!isHost) showView("view-join");
+  }
+
   latestScores = state.scores || {};
   renderGuestState(state);
   syncHostGameState(state);
