@@ -1,4 +1,4 @@
-import { getPlayerProfile, submitResponse } from "./state.js";
+import { getPlayerProfile, submitResponse, updateGameState } from "./state.js";
 
 const MODE_TITLES = {
   buzzer: "Speed Buzzer",
@@ -10,6 +10,7 @@ const MODE_TITLES = {
 let currentState = null;
 let lastRoundId = null;
 let lastUnlockedAt = null;
+let lastDrawingRoundId = null;
 let lastKnownScore = null;
 let toastTimer = null;
 let hasSubmitted = false;
@@ -106,11 +107,13 @@ export function initGuest() {
     if (hasSubmitted || currentState?.locked) return;
     const canvas = document.getElementById("sketch-canvas");
     const drawingData = canvas.toDataURL("image/webp", 0.6);
-    lockInSubmission("Drawing Sent!", "Your drawing has been delivered to the Host.");
+    lockInSubmission("Drawing Sent!", "Your drawing has been sent to everyone's screens!");
+    await updateGameState({ pictionaryDrawing: drawingData });
     await submitResponse(currentState.roundId, "pictionary", { role: "artist", drawingData });
   });
 
   document.getElementById("btn-submit-pictionary-guess").addEventListener("click", async () => {
+    if (!currentState?.pictionaryDrawing) return;
     const val = document.getElementById("input-pictionary-guess").value.trim();
     if (!val || hasSubmitted || currentState?.locked) return;
     lockInSubmission("Guess Locked In!", val);
@@ -142,7 +145,15 @@ function updatePanelVisibility(autoExpandArtist = false) {
       setCanvasFullscreen(false);
       const artistInfo = currentState.scores?.[currentState.pictionaryArtistId];
       const artistLabel = artistInfo ? `${artistInfo.avatar || "🎅"} ${artistInfo.name}` : "The Artist";
+      const hasDrawing = Boolean(currentState.pictionaryDrawing);
+
       document.getElementById("guesser-artist-name").textContent = artistLabel;
+      document.getElementById("guesser-artist-name-active").textContent = artistLabel;
+      document.getElementById("guesser-waiting-box").classList.toggle("hidden", hasDrawing);
+      document.getElementById("guesser-active-box").classList.toggle("hidden", !hasDrawing);
+      if (hasDrawing) {
+        document.getElementById("guesser-sketch-img").src = currentState.pictionaryDrawing;
+      }
     }
   } else {
     setCanvasFullscreen(false);
@@ -158,6 +169,7 @@ export function renderGuestState(state) {
   const isNewRound = state.roundId !== lastRoundId;
   if (isNewRound) {
     lastRoundId = state.roundId;
+    lastDrawingRoundId = null;
     hasSubmitted = false;
     submittedSummary = "";
     resetInputs();
@@ -174,6 +186,17 @@ export function renderGuestState(state) {
   }
   if (state.unlockedAt) lastUnlockedAt = state.unlockedAt;
 
+  const { id } = getPlayerProfile();
+  if (
+    state.mode === "pictionary" &&
+    state.pictionaryDrawing &&
+    lastDrawingRoundId !== state.roundId &&
+    state.pictionaryArtistId !== id
+  ) {
+    lastDrawingRoundId = state.roundId;
+    vibrate([70, 40, 70]);
+  }
+
   const badgeEl = document.getElementById("guest-mode-badge");
   const titleEl = document.getElementById("guest-round-title");
   const rawTitle = (state.roundTitle || "").trim();
@@ -186,6 +209,7 @@ export function renderGuestState(state) {
   updatePanelVisibility(autoExpandArtist);
 
   const locked = Boolean(state.locked);
+  const canGuessPictionary = Boolean(state.pictionaryDrawing) && !locked;
   const buzzerBtn = document.getElementById("btn-buzzer");
   buzzerBtn.disabled = locked || hasSubmitted;
   if (hasSubmitted) {
@@ -206,8 +230,8 @@ export function renderGuestState(state) {
   document.getElementById("input-price").disabled = locked;
   document.getElementById("btn-submit-price").disabled = locked;
   document.getElementById("btn-submit-sketch").disabled = locked;
-  document.getElementById("input-pictionary-guess").disabled = locked;
-  document.getElementById("btn-submit-pictionary-guess").disabled = locked;
+  document.getElementById("input-pictionary-guess").disabled = !canGuessPictionary;
+  document.getElementById("btn-submit-pictionary-guess").disabled = !canGuessPictionary;
 
   if (locked && !hasSubmitted) setStatus("Round locked by Host!");
   else if (!locked && !hasSubmitted) setStatus("");

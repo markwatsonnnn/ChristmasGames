@@ -371,3 +371,8 @@ select {
   height: auto;
   margin: auto;
 }
+
+.guesser-sketch {
+  width: 100%; max-width: 340px; display: block; margin: 0 auto 12px;
+  background: #fdfaf2; border: 2px solid var(--gold); border-radius: 10px;
+}

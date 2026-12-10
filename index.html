@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=5" />
+  <link rel="stylesheet" href="./css/styles.css?v=6" />
 </head>
 <body>
   <div class="snow-layer" aria-hidden="true">
@@ -124,9 +124,16 @@
         </div>
 
         <div id="pictionary-guesser-view" class="hidden">
-          <p class="guesser-banner">👀 <strong id="guesser-artist-name">The Artist</strong> is drawing! You get <strong>1 guess</strong>—type fast and lock it in:</p>
-          <input id="input-pictionary-guess" type="text" maxlength="100" placeholder="What are they drawing?" autocomplete="off" />
-          <button id="btn-submit-pictionary-guess" class="btn-primary" type="button">Lock In Guess</button>
+          <div id="guesser-waiting-box" class="center">
+            <div class="big-emoji">🎨⏳</div>
+            <p class="guesser-banner">👀 <strong id="guesser-artist-name">The Artist</strong> is sketching right now! Hang tight—the drawing and guess box will appear here as soon as they hit send.</p>
+          </div>
+          <div id="guesser-active-box" class="hidden">
+            <p class="guesser-banner">🎨 What did <strong id="guesser-artist-name-active">The Artist</strong> draw? Lock in your <strong>1 guess</strong> fast!</p>
+            <img id="guesser-sketch-img" class="guesser-sketch" alt="Artist drawing" />
+            <input id="input-pictionary-guess" type="text" maxlength="100" placeholder="Type your guess..." autocomplete="off" />
+            <button id="btn-submit-pictionary-guess" class="btn-primary" type="button">Lock In Guess</button>
+          </div>
         </div>
       </div>
     </section>
@@ -236,6 +243,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=6"></script>
 </body>
 </html>

@@ -64,7 +64,8 @@ function buildRoundPayload(mode, title) {
     actualPrice: null,
     withoutGoingOver: false,
     pictionaryArtistId: null,
-    pictionaryPrompt: ""
+    pictionaryPrompt: "",
+    pictionaryDrawing: null
   };
   if (mode === "pictionary") {
     payload.pictionaryArtistId = document.getElementById("host-pictionary-artist").value || null;
@@ -316,6 +317,7 @@ function renderFeed() {
 
   if (liveState.mode === "pictionary") {
     const artistSub = roundSubs.find((s) => s.role === "artist" || s.drawingData);
+    const drawingData = artistSub?.drawingData || liveState.pictionaryDrawing;
     const guesses = roundSubs
       .filter((s) => s.role === "guesser" || typeof s.textAnswer === "string")
       .sort((a, b) => (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime));
@@ -324,14 +326,17 @@ function renderFeed() {
     if (liveState.pictionaryPrompt) {
       html += `<div class="feed-item"><strong>🎨 Secret Prompt:</strong> <span class="gold-text">${esc(liveState.pictionaryPrompt)}</span></div>`;
     }
-    if (artistSub?.drawingData) {
-      html += `<div class="feed-item"><strong>🎨 ${esc(artistSub.playerAvatar || "🎅")} ${esc(artistSub.playerName)}'s Drawing</strong><img src="${artistSub.drawingData}" alt="sketch"/></div>`;
-    }
-    if (!guesses.length) {
-      html += `<p class="muted">No guesses locked in yet.</p>`;
-    } else if (!liveState.revealed) {
-      html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
+    if (drawingData) {
+      const artistLabel = artistSub ? `${esc(artistSub.playerAvatar || "🎅")} ${esc(artistSub.playerName)}'s` : "Artist's";
+      html += `<div class="feed-item"><strong>🎨 ${artistLabel} Drawing (live on players' screens)</strong><img src="${drawingData}" alt="sketch"/></div>`;
     } else {
+      html += `<p class="muted">🎨 Waiting for the Artist to finish and send their drawing...</p>`;
+    }
+    if (drawingData && !guesses.length) {
+      html += `<p class="muted">Drawing sent! Waiting for players to lock in their guesses...</p>`;
+    } else if (guesses.length && !liveState.revealed) {
+      html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
+    } else if (guesses.length) {
       const firstT = guesses[0].submittedAt?.toMillis?.() ?? guesses[0].clientTime;
       html += guesses.map((g, i) => {
         const t = g.submittedAt?.toMillis?.() ?? g.clientTime;
