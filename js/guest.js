@@ -1,4 +1,4 @@
-import { getPlayerProfile, submitResponse, submitPictionaryDrawing } from "./state.js?v=10";
+import { getPlayerProfile, submitResponse, submitPictionaryDrawing } from "./state.js?v=11";
 
 const MODE_TITLES = {
   buzzer: "Speed Buzzer",

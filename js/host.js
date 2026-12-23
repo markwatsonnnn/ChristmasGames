@@ -1,8 +1,8 @@
-import { HOST_PIN } from "./firebase-config.js?v=10";
+import { HOST_PIN } from "./firebase-config.js?v=11";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
-} from "./state.js?v=10";
+} from "./state.js?v=11";
 
 const MODE_LABELS = {
   lobby: "Lobby",
@@ -424,7 +424,7 @@ function renderFeed() {
 function renderScoreboard() {
   const board = document.getElementById("host-scoreboard");
   if (!players.length) { board.innerHTML = `<p class="muted">No players have joined yet.</p>`; return; }
-  const sorted = [...players].sort((a, b) => ((b.score || 0) - (a.score || 0)) || (a.name || "").localeCompare(b.name || ""));
+  const sorted = [...players].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   board.innerHTML = sorted.map((p) => `
     <div class="score-item">
       <span><strong>${esc(p.avatar || "🎅")} ${esc(p.name)}</strong>: <span class="gold-text">${p.score || 0} pts</span></span>
