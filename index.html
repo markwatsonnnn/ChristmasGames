@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/styles.css?v=9" />
+  <link rel="stylesheet" href="./css/styles.css?v=10" />
 </head>
 <body>
   <div class="snow-layer" aria-hidden="true">
@@ -52,6 +52,7 @@
         <button type="button" class="avatar-btn" data-avatar="🐧">🐧</button>
       </div>
       <input id="input-player-name" type="text" maxlength="24" placeholder="e.g. Uncle Bob / Team Elf" autocomplete="off" />
+      <p id="join-error" class="error-text hidden"></p>
       <button id="btn-join" class="btn-primary" type="button">Enter the Parlor</button>
     </section>
 
@@ -91,7 +92,7 @@
       </div>
 
       <div id="panel-price" class="card hidden">
-        <label for="input-price">Your Price Guess</label>
+        <label for="input-price">Your Price Guess (£)</label>
         <input id="input-price" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
         <button id="btn-submit-price" class="btn-primary" type="button">Submit Guess</button>
       </div>
@@ -119,7 +120,10 @@
             <button type="button" id="btn-undo-canvas" class="btn-small">Undo</button>
             <button type="button" id="btn-clear-canvas" class="btn-small">Clear</button>
           </div>
-          <canvas id="sketch-canvas" width="400" height="300"></canvas>
+          <div class="canvas-stage">
+            <canvas id="sketch-canvas" width="400" height="300"></canvas>
+          </div>
+          <p id="artist-send-error" class="error-text hidden"></p>
           <button id="btn-submit-sketch" class="btn-primary" type="button">Send Drawing to Host</button>
         </div>
 
@@ -156,6 +160,7 @@
           <select id="host-pictionary-artist"></select>
           <input id="host-pictionary-prompt" type="text" placeholder="Secret Prompt (only the Artist sees this)" />
         </div>
+        <p id="host-form-error" class="error-text hidden"></p>
         <div class="btn-row">
           <button id="btn-start-round" class="btn-primary" type="button" disabled>Currently in Lobby</button>
           <button id="btn-next-question" class="btn-gold hidden" type="button">Next Question</button>
@@ -163,11 +168,6 @@
         <div id="host-active-controls" class="btn-row hidden">
           <button id="btn-toggle-lock" class="btn-secondary" type="button">Lock</button>
           <button id="btn-toggle-reveal" class="btn-secondary" type="button">Reveal</button>
-        </div>
-        <div id="host-price-controls" class="price-box hidden">
-          <input id="host-actual-price" type="number" step="0.01" placeholder="Actual Price" />
-          <label class="checkbox-row"><input id="host-under-only" type="checkbox" /> Closest without going over</label>
-          <button id="btn-calc-price" class="btn-primary" type="button">Show Winner</button>
         </div>
       </div>
 
@@ -243,6 +243,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=9"></script>
+  <script type="module" src="./js/app.js?v=10"></script>
 </body>
 </html>

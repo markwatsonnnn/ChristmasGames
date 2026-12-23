@@ -1,8 +1,8 @@
-import { HOST_PIN } from "./firebase-config.js?v=9";
+import { HOST_PIN } from "./firebase-config.js?v=10";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
-} from "./state.js?v=9";
+} from "./state.js?v=10";
 
 const MODE_LABELS = {
   lobby: "Lobby",
@@ -13,6 +13,7 @@ const MODE_LABELS = {
 };
 
 let selectedMode = "lobby";
+let hasSyncedInitialMode = false;
 let liveState = { mode: "lobby", roundId: "init", locked: false, revealed: false };
 let players = [];
 let submissions = [];
@@ -29,6 +30,16 @@ function getSubKey(s) {
 
 function getSubTime(s) {
   return Number(s?.submittedAt?.toMillis?.() ?? s?.clientTime) || 0;
+}
+
+function isValidImageUrl(url) {
+  return typeof url === "string" && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(url);
+}
+
+function setFormError(msg) {
+  const el = document.getElementById("host-form-error");
+  el.textContent = msg || "";
+  el.classList.toggle("hidden", !msg);
 }
 
 function unlockAudio() {
@@ -48,17 +59,13 @@ function playBellChime() {
     const trigger = () => {
       const now = audioCtx.currentTime;
       [1318.5, 1975.5].forEach((freq, idx) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(freq, now + idx * 0.11);
         gain.gain.setValueAtTime(0.001, now + idx * 0.11);
         gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now + idx * 0.11);
-        osc.stop(now + idx * 0.11 + 0.8);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.11); osc.stop(now + idx * 0.11 + 0.8);
       });
     };
     if (audioCtx.state === "suspended") audioCtx.resume().then(trigger).catch(() => {});
@@ -71,6 +78,12 @@ function updateSoundButton() {
   if (btn) btn.textContent = soundEnabled ? "🔔 Chime: ON" : "🔕 Chime: OFF";
 }
 
+function syncModeButtonsUI() {
+  document.querySelectorAll(".mode-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mode === selectedMode);
+  });
+}
+
 function buildRoundPayload(mode, title) {
   const payload = {
     mode,
@@ -78,11 +91,10 @@ function buildRoundPayload(mode, title) {
     roundTitle: title,
     locked: false,
     revealed: false,
-    actualPrice: null,
-    withoutGoingOver: false,
     pictionaryArtistId: null,
     pictionaryPrompt: "",
-    pictionaryDrawing: null
+    pictionaryDrawing: null,
+    pictionaryDrawingRoundId: null
   };
   if (mode === "pictionary") {
     payload.pictionaryArtistId = document.getElementById("host-pictionary-artist").value || null;
@@ -93,14 +105,23 @@ function buildRoundPayload(mode, title) {
 
 async function applyRoundPatch(patch) {
   hostError = "";
+  setFormError("");
+  const prevState = liveState;
   liveState = { ...liveState, ...patch };
   updateHostControlsVisibility();
   renderFeed();
   try {
     await updateGameState(patch);
+    if (patch.mode === "pictionary") {
+      document.getElementById("host-pictionary-prompt").value = "";
+    }
+    return true;
   } catch (err) {
+    liveState = prevState;
     hostError = `Could not update round: ${err?.message || err}`;
+    updateHostControlsVisibility();
     renderFeed();
+    return false;
   }
 }
 
@@ -109,7 +130,6 @@ function updateHostControlsVisibility() {
   const isLiveGame = liveState.mode !== "lobby";
 
   document.getElementById("host-round-title").classList.toggle("hidden", isLobbySelected);
-  document.getElementById("host-price-controls").classList.toggle("hidden", selectedMode !== "price");
   document.getElementById("host-pictionary-controls").classList.toggle("hidden", selectedMode !== "pictionary");
 
   const startBtn = document.getElementById("btn-start-round");
@@ -146,16 +166,21 @@ export function initHost() {
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       unlockAudio();
-      document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
+      setFormError("");
       selectedMode = btn.dataset.mode;
+      syncModeButtonsUI();
       updateHostControlsVisibility();
     });
   });
 
   document.getElementById("btn-start-round").addEventListener("click", () => {
     unlockAudio();
+    setFormError("");
     if (selectedMode === "lobby" && liveState.mode === "lobby") return;
+    if (selectedMode === "pictionary" && !document.getElementById("host-pictionary-artist").value) {
+      setFormError("Choose an Artist before starting Pictionary.");
+      return;
+    }
     const title = selectedMode === "lobby"
       ? "Lobby"
       : (document.getElementById("host-round-title").value.trim() || MODE_LABELS[selectedMode]);
@@ -189,69 +214,64 @@ export function initHost() {
 
   document.getElementById("btn-next-question").addEventListener("click", async () => {
     unlockAudio();
+    setFormError("");
     if (liveState.mode === "lobby") return;
+    if (liveState.mode === "pictionary" && !document.getElementById("host-pictionary-artist").value) {
+      setFormError("Choose an Artist for the next Pictionary drawing.");
+      return;
+    }
     const titleInput = document.getElementById("host-round-title").value.trim();
     const title = titleInput || liveState.roundTitle || MODE_LABELS[liveState.mode];
     const btn = document.getElementById("btn-next-question");
     btn.disabled = true;
-    await applyRoundPatch(buildRoundPayload(liveState.mode, title));
+    const ok = await applyRoundPatch(buildRoundPayload(liveState.mode, title));
     btn.disabled = false;
-    btn.textContent = "Cleared!";
-    setTimeout(() => { btn.textContent = "Next Question"; }, 850);
+    if (ok) {
+      btn.textContent = "Cleared!";
+      setTimeout(() => { btn.textContent = "Next Question"; }, 850);
+    }
   });
 
   document.getElementById("btn-toggle-lock").addEventListener("click", async () => {
     unlockAudio();
-    await updateGameState({ locked: !liveState.locked });
+    try { await updateGameState({ locked: !liveState.locked }); }
+    catch (err) { hostError = `Lock failed: ${err?.message || err}`; renderFeed(); }
   });
 
   document.getElementById("btn-toggle-reveal").addEventListener("click", async () => {
-    await updateGameState({ revealed: !liveState.revealed });
-  });
-
-  document.getElementById("btn-calc-price").addEventListener("click", async () => {
-    const val = Number(document.getElementById("host-actual-price").value);
-    if (isNaN(val)) return;
-    await updateGameState({
-      actualPrice: val,
-      withoutGoingOver: document.getElementById("host-under-only").checked,
-      revealed: true,
-      locked: true
-    });
+    try { await updateGameState({ revealed: !liveState.revealed }); }
+    catch (err) { hostError = `Reveal failed: ${err?.message || err}`; renderFeed(); }
   });
 
   document.getElementById("btn-reset-all-scores").addEventListener("click", () => {
     if (!players.length) return;
     document.getElementById("modal-confirm-reset").classList.remove("hidden");
   });
-
   document.getElementById("btn-cancel-reset").addEventListener("click", () => {
     document.getElementById("modal-confirm-reset").classList.add("hidden");
   });
-
   document.getElementById("btn-confirm-reset").addEventListener("click", async () => {
     document.getElementById("modal-confirm-reset").classList.add("hidden");
     if (!players.length) return;
-    await resetAllScores(players);
+    try { await resetAllScores(players); }
+    catch (err) { hostError = `Score reset failed: ${err?.message || err}`; renderFeed(); }
   });
 
   document.getElementById("btn-cancel-kick").addEventListener("click", () => {
     pendingKickPlayer = null;
     document.getElementById("modal-confirm-kick").classList.add("hidden");
   });
-
   document.getElementById("btn-confirm-kick").addEventListener("click", async () => {
     document.getElementById("modal-confirm-kick").classList.add("hidden");
     if (!pendingKickPlayer) return;
     const idToKick = pendingKickPlayer.id;
     pendingKickPlayer = null;
-    await kickPlayer(idToKick);
+    try { await kickPlayer(idToKick); }
+    catch (err) { hostError = `Kick failed: ${err?.message || err}`; renderFeed(); }
   });
 }
 
-export function verifyPin(pin) {
-  return pin === HOST_PIN;
-}
+export function verifyPin(pin) { return pin === HOST_PIN; }
 
 export function enterHostMode() {
   let initialSnap = true;
@@ -259,22 +279,16 @@ export function enterHostMode() {
   subscribeHostCollections(
     (list) => {
       players = list;
-      renderScoreboard();
-      renderActivePlayers();
-      renderArtistDropdown();
-      renderFeed();
-      syncScoresToGameState(list);
+      renderScoreboard(); renderActivePlayers(); renderArtistDropdown(); renderFeed();
+      syncScoresToGameState(list).catch(() => {});
     },
     (list) => {
-      submissions = list;
-      hostError = "";
+      submissions = list; hostError = "";
       if (initialSnap) {
         initialSnap = false;
         list.forEach((s) => seenSubKeys.add(getSubKey(s)));
       } else if (liveState.mode !== "lobby") {
-        const newSubs = list.filter(
-          (s) => s.roundId === liveState.roundId && !seenSubKeys.has(getSubKey(s))
-        );
+        const newSubs = list.filter((s) => s.roundId === liveState.roundId && !seenSubKeys.has(getSubKey(s)));
         list.forEach((s) => seenSubKeys.add(getSubKey(s)));
         newSubs.forEach((_, idx) => {
           if (idx === 0) playBellChime();
@@ -285,21 +299,25 @@ export function enterHostMode() {
       }
       renderFeed();
     },
-    (err) => {
-      hostError = `Firestore error: ${err?.message || err}`;
-      renderFeed();
-    }
+    (err) => { hostError = `Firestore error: ${err?.message || err}`; renderFeed(); }
   );
 }
 
-export function exitHostMode() {
-  unsubscribeHostCollections();
-}
+export function exitHostMode() { unsubscribeHostCollections(); }
 
 export function syncHostGameState(state) {
-  liveState = state;
-  document.getElementById("btn-toggle-lock").textContent = state.locked ? "Unlock" : "Lock";
-  document.getElementById("btn-toggle-reveal").textContent = state.revealed ? "Hide" : "Reveal";
+  liveState = { ...state, mode: state.mode || "lobby", roundId: state.roundId || "init" };
+  if (!hasSyncedInitialMode) {
+    hasSyncedInitialMode = true;
+    selectedMode = liveState.mode;
+    syncModeButtonsUI();
+    const rawTitle = (liveState.roundTitle || "").trim();
+    if (liveState.mode !== "lobby" && rawTitle && rawTitle !== MODE_LABELS[liveState.mode]) {
+      document.getElementById("host-round-title").value = rawTitle;
+    }
+  }
+  document.getElementById("btn-toggle-lock").textContent = liveState.locked ? "Unlock" : "Lock";
+  document.getElementById("btn-toggle-reveal").textContent = liveState.revealed ? "Hide" : "Reveal";
   updateHostControlsVisibility();
   renderFeed();
 }
@@ -312,6 +330,9 @@ function renderArtistDropdown() {
     `<option value="${p.id}">${esc(p.avatar || "🎅")} ${esc(p.name)}</option>`
   ).join("");
   if (prev && sorted.some((p) => p.id === prev)) select.value = prev;
+  else if (!prev && liveState.mode === "pictionary" && liveState.pictionaryArtistId && sorted.some((p) => p.id === liveState.pictionaryArtistId)) {
+    select.value = liveState.pictionaryArtistId;
+  }
 }
 
 function renderFeed() {
@@ -342,26 +363,24 @@ function renderFeed() {
   }
 
   if (liveState.mode === "buzzer") {
-    if (!roundSubs.length) {
-      feed.innerHTML = errorBanner + `<p class="muted">Waiting for the first buzz...</p>`;
-      return;
-    }
+    if (!roundSubs.length) { feed.innerHTML = errorBanner + `<p class="muted">Waiting for the first buzz...</p>`; return; }
     const sorted = [...roundSubs].sort((a, b) => getSubTime(a) - getSubTime(b));
     const first = getSubTime(sorted[0]);
     feed.innerHTML = errorBanner + sorted.map((s, i) => {
       const delta = i === 0 ? "FIRST!" : `+${((getSubTime(s) - first) / 1000).toFixed(2)}s`;
-      return `<div class="feed-item ${i === 0 ? "winner" : ""}">
-        <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
-      </div>`;
+      return `<div class="feed-item ${i === 0 ? "winner" : ""}"><strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span></div>`;
     }).join("");
     return;
   }
 
   if (liveState.mode === "pictionary") {
-    const artistSub = roundSubs.find((s) => s.role === "artist" || s.drawingData);
-    const drawingData = artistSub?.drawingData || liveState.pictionaryDrawing;
+    const artistSub = roundSubs.find((s) => s.role === "artist" || isValidImageUrl(s.drawingData));
+    const stateDrawing = (!liveState.pictionaryDrawingRoundId || liveState.pictionaryDrawingRoundId === liveState.roundId)
+      ? liveState.pictionaryDrawing : "";
+    const drawingData = isValidImageUrl(artistSub?.drawingData) ? artistSub.drawingData
+      : (isValidImageUrl(stateDrawing) ? stateDrawing : "");
     const guesses = roundSubs
-      .filter((s) => s.role === "guesser" || typeof s.textAnswer === "string")
+      .filter((s) => s.role === "guesser" || (!s.drawingData && typeof s.textAnswer === "string"))
       .sort((a, b) => getSubTime(a) - getSubTime(b));
 
     let html = errorBanner;
@@ -374,11 +393,9 @@ function renderFeed() {
     } else {
       html += `<p class="muted">🎨 Waiting for the Artist to finish and send their drawing...</p>`;
     }
-    if (drawingData && !guesses.length) {
-      html += `<p class="muted">Drawing sent! Waiting for players to lock in their guesses...</p>`;
-    } else if (guesses.length && !liveState.revealed) {
-      html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
-    } else if (guesses.length) {
+    if (drawingData && !guesses.length) html += `<p class="muted">Drawing sent! Waiting for players to lock in their guesses...</p>`;
+    else if (guesses.length && !liveState.revealed) html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
+    else if (guesses.length) {
       const firstT = getSubTime(guesses[0]);
       html += guesses.map((g, i) => {
         const delta = i === 0 ? "1st" : `+${((getSubTime(g) - firstT) / 1000).toFixed(2)}s`;
@@ -389,47 +406,25 @@ function renderFeed() {
     return;
   }
 
-  if (!roundSubs.length) {
-    feed.innerHTML = errorBanner + `<p class="muted">No submissions yet for this round.</p>`;
-    return;
-  }
-  if (!liveState.revealed) {
-    feed.innerHTML = errorBanner + `<p class="muted">${roundSubs.length} locked in. Tap <strong>Reveal</strong> to show answers!</p>`;
-    return;
-  }
+  if (!roundSubs.length) { feed.innerHTML = errorBanner + `<p class="muted">No submissions yet for this round.</p>`; return; }
+  if (!liveState.revealed) { feed.innerHTML = errorBanner + `<p class="muted">${roundSubs.length} locked in. Tap <strong>Reveal</strong> to show answers!</p>`; return; }
+
   if (liveState.mode === "trivia") {
-    feed.innerHTML = errorBanner + roundSubs.map((s) => `
-      <div class="feed-item"><strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</div>
-    `).join("");
+    feed.innerHTML = errorBanner + roundSubs.map((s) =>
+      `<div class="feed-item"><strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</div>`
+    ).join("");
   } else if (liveState.mode === "price") {
-    const target = liveState.actualPrice;
-    const underOnly = liveState.withoutGoingOver;
-    let bestDiff = Infinity;
-    let winnerId = null;
-    if (typeof target === "number") {
-      roundSubs.forEach((s) => {
-        if (underOnly && s.numericGuess > target) return;
-        const diff = Math.abs(target - s.numericGuess);
-        if (diff < bestDiff) { bestDiff = diff; winnerId = s.playerId; }
-      });
-    }
-    feed.innerHTML = errorBanner + roundSubs.map((s) => `
-      <div class="feed-item ${s.playerId === winnerId ? "winner" : ""}">
-        <strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> $${Number(s.numericGuess).toFixed(2)}
-      </div>
-    `).join("");
+    const sorted = [...roundSubs].sort((a, b) => Number(a.numericGuess) - Number(b.numericGuess));
+    feed.innerHTML = errorBanner + sorted.map((s) =>
+      `<div class="feed-item"><strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> £${Number(s.numericGuess).toFixed(2)}</div>`
+    ).join("");
   }
 }
 
 function renderScoreboard() {
   const board = document.getElementById("host-scoreboard");
-  if (!players.length) {
-    board.innerHTML = `<p class="muted">No players have joined yet.</p>`;
-    return;
-  }
-  const sorted = [...players].sort((a, b) =>
-    ((b.score || 0) - (a.score || 0)) || (a.name || "").localeCompare(b.name || "")
-  );
+  if (!players.length) { board.innerHTML = `<p class="muted">No players have joined yet.</p>`; return; }
+  const sorted = [...players].sort((a, b) => ((b.score || 0) - (a.score || 0)) || (a.name || "").localeCompare(b.name || ""));
   board.innerHTML = sorted.map((p) => `
     <div class="score-item">
       <span><strong>${esc(p.avatar || "🎅")} ${esc(p.name)}</strong>: <span class="gold-text">${p.score || 0} pts</span></span>
@@ -440,18 +435,17 @@ function renderScoreboard() {
       </div>
     </div>
   `).join("");
-  board.querySelectorAll("button").forEach((btn) => {
-    btn.addEventListener("click", () => adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta)));
-  });
+  board.querySelectorAll("button").forEach((btn) => btn.addEventListener("click", () => {
+    adjustPlayerScore(btn.dataset.id, Number(btn.dataset.delta)).catch((err) => {
+      hostError = `Score update failed: ${err?.message || err}`; renderFeed();
+    });
+  }));
 }
 
 function renderActivePlayers() {
   const listEl = document.getElementById("host-active-players");
   document.getElementById("host-player-count").textContent = players.length;
-  if (!players.length) {
-    listEl.innerHTML = `<p class="muted">Waiting for guests to join...</p>`;
-    return;
-  }
+  if (!players.length) { listEl.innerHTML = `<p class="muted">Waiting for guests to join...</p>`; return; }
   const sorted = [...players].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   listEl.innerHTML = sorted.map((p) => `
     <div class="score-item">
@@ -459,17 +453,13 @@ function renderActivePlayers() {
       <button class="btn-ghost danger-ghost" data-kick-id="${p.id}" data-kick-name="${esc(p.name)}">Kick</button>
     </div>
   `).join("");
-  listEl.querySelectorAll("[data-kick-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      pendingKickPlayer = { id: btn.dataset.kickId, name: btn.dataset.kickName };
-      document.getElementById("kick-player-name").textContent = btn.dataset.kickName;
-      document.getElementById("modal-confirm-kick").classList.remove("hidden");
-    });
-  });
+  listEl.querySelectorAll("[data-kick-id]").forEach((btn) => btn.addEventListener("click", () => {
+    pendingKickPlayer = { id: btn.dataset.kickId, name: btn.dataset.kickName };
+    document.getElementById("kick-player-name").textContent = btn.dataset.kickName;
+    document.getElementById("modal-confirm-kick").classList.remove("hidden");
+  }));
 }
 
 function esc(str) {
-  return String(str).replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
-  );
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }

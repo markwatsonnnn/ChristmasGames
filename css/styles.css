@@ -376,3 +376,23 @@ select {
   width: 100%; max-width: 340px; display: block; margin: 0 auto 12px;
   background: #fdfaf2; border: 2px solid var(--gold); border-radius: 10px;
 }
+
+.canvas-stage { display: flex; align-items: center; justify-content: center; width: 100%; }
+.feed-item img { display: block; width: 100%; height: auto; }
+body.studio-open { overflow: hidden; }
+body.studio-open .topbar,
+body.studio-open .light-rope,
+body.studio-open .scorebar,
+body.studio-open .snow-layer { visibility: hidden; }
+body.studio-open .container { position: static; z-index: auto; }
+#pictionary-artist-view.fullscreen-studio { gap: 6px; }
+#pictionary-artist-view.fullscreen-studio .secret-prompt-box { margin-bottom: 0; padding: 8px 10px; }
+#pictionary-artist-view.fullscreen-studio .toolbar { margin-bottom: 0; gap: 6px; }
+#pictionary-artist-view.fullscreen-studio .canvas-stage { flex: 1; min-height: 0; overflow: hidden; }
+#pictionary-artist-view.fullscreen-studio #sketch-canvas {
+  max-width: 100%; max-height: 100%; width: auto; height: auto;
+  aspect-ratio: 4 / 3; margin: 0 auto;
+}
+#pictionary-artist-view.fullscreen-studio #btn-submit-sketch { margin-top: 0; }
+#artist-send-error { margin: 2px 0 6px; }
+#host-form-error { margin: 6px 0 0; }
