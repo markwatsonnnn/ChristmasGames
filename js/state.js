@@ -1,4 +1,4 @@
-import { db } from "./firebase-config.js?v=7";
+import { db } from "./firebase-config.js?v=8";
 import {
   doc, collection, getDoc, setDoc, updateDoc, deleteDoc, deleteField,
   onSnapshot, serverTimestamp, increment

@@ -1,8 +1,8 @@
-import { HOST_PIN } from "./firebase-config.js?v=7";
+import { HOST_PIN } from "./firebase-config.js?v=8";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
-} from "./state.js?v=7";
+} from "./state.js?v=8";
 
 const MODE_LABELS = {
   lobby: "Lobby",
@@ -195,7 +195,6 @@ export function initHost() {
     unlockAudio();
     const nextLocked = !liveState.locked;
     const patch = { locked: nextLocked };
-    if (!nextLocked) patch.unlockedAt = Date.now();
     await updateGameState(patch);
   });
 

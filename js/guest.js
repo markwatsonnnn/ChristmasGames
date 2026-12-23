@@ -1,4 +1,4 @@
-import { getPlayerProfile, submitResponse, updateGameState } from "./state.js?v=7";
+import { getPlayerProfile, submitResponse, updateGameState } from "./state.js?v=8";
 
 const MODE_TITLES = {
   buzzer: "Speed Buzzer",
@@ -6,8 +6,9 @@ const MODE_TITLES = {
   price: "Price Is Right",
   pictionary: "Quick Pictionary"
 };
+const SUB_KEY = "xmas_last_sub";
 
-let currentState = null, lastRoundId = null, lastUnlockedAt = null;
+let currentState = null, lastRoundId = null;
 let lastDrawingRoundId = null, lastKnownScore = null, toastTimer = null;
 let hasSubmitted = false, submittedSummary = "", selectedAvatar = "🎅";
 let brushColor = "#1c110c", brushSize = 7, isCanvasFullscreen = false, strokes = [];
@@ -17,6 +18,25 @@ function vibrate(pattern) {
   if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
     try { navigator.vibrate(pattern); } catch (_) {}
   }
+}
+
+function saveSubmission(roundId, heading, preview) {
+  const { name } = getPlayerProfile();
+  try { localStorage.setItem(SUB_KEY, JSON.stringify({ roundId, name, heading, preview })); } catch (_) {}
+}
+
+function loadSubmission(roundId) {
+  try {
+    const raw = localStorage.getItem(SUB_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (data.roundId === roundId && data.name === getPlayerProfile().name) return data;
+  } catch (_) {}
+  return null;
+}
+
+function clearSubmission() {
+  try { localStorage.removeItem(SUB_KEY); } catch (_) {}
 }
 
 function showScoreToast(gained, newTotal) {
@@ -38,6 +58,7 @@ export function getSelectedAvatar() { return selectedAvatar; }
 function lockInSubmission(heading, previewText) {
   hasSubmitted = true;
   submittedSummary = previewText;
+  saveSubmission(currentState.roundId, heading, previewText);
   setCanvasFullscreen(false);
   vibrate(70);
   document.getElementById("sent-heading").textContent = heading;
@@ -45,6 +66,13 @@ function lockInSubmission(heading, previewText) {
   updatePanelVisibility();
 }
 
+function rollbackSubmission(msg) {
+  hasSubmitted = false;
+  submittedSummary = "";
+  clearSubmission();
+  if (currentState) renderGuestState(currentState);
+  setStatus(msg || "Could not send — tap again!");
+}
 export function initGuest() {
   setupCanvas();
   document.getElementById("btn-toggle-fullscreen").addEventListener("click", () => setCanvasFullscreen(!isCanvasFullscreen));
@@ -59,45 +87,41 @@ export function initGuest() {
   document.getElementById("btn-buzzer").addEventListener("click", async () => {
     if (hasSubmitted || currentState?.locked || !currentState?.roundId) return;
     hasSubmitted = true;
+    submittedSummary = "BUZZED!";
+    saveSubmission(currentState.roundId, "Buzzed in!", "BUZZED!");
     vibrate(120);
-    const btn = document.getElementById("btn-buzzer");
-    btn.classList.remove("locked");
-    btn.classList.add("buzzed");
-    btn.textContent = "BUZZED!";
-    btn.disabled = true;
-    document.getElementById("buzzer-sent-box").classList.remove("hidden");
-    setStatus("Buzzed in!");
+    renderGuestState(currentState);
     try {
       await submitResponse(currentState.roundId, "buzzer", { buzzed: true });
-    } catch (err) {
-      hasSubmitted = false;
-      btn.classList.remove("buzzed");
-      btn.textContent = "BUZZ!";
-      btn.disabled = false;
-      document.getElementById("buzzer-sent-box").classList.add("hidden");
-      setStatus("Buzz failed — tap again!");
+    } catch (_) {
+      rollbackSubmission("Buzz failed — tap again!");
     }
   });
+
   document.getElementById("btn-submit-trivia").addEventListener("click", async () => {
     const val = document.getElementById("input-trivia").value.trim();
     if (!val || hasSubmitted || currentState?.locked) return;
     lockInSubmission("Answer Sent!", val);
-    await submitResponse(currentState.roundId, "trivia", { textAnswer: val });
+    try { await submitResponse(currentState.roundId, "trivia", { textAnswer: val }); }
+    catch (_) { rollbackSubmission("Answer failed to send — tap again!"); }
   });
 
   document.getElementById("btn-submit-price").addEventListener("click", async () => {
     const raw = document.getElementById("input-price").value;
     if (raw === "" || isNaN(Number(raw)) || hasSubmitted || currentState?.locked) return;
     lockInSubmission("Price Guess Locked In!", `$${Number(raw).toFixed(2)}`);
-    await submitResponse(currentState.roundId, "price", { numericGuess: Number(raw) });
+    try { await submitResponse(currentState.roundId, "price", { numericGuess: Number(raw) }); }
+    catch (_) { rollbackSubmission("Guess failed to send — tap again!"); }
   });
 
   document.getElementById("btn-submit-sketch").addEventListener("click", async () => {
     if (hasSubmitted || currentState?.locked) return;
     const drawingData = document.getElementById("sketch-canvas").toDataURL("image/webp", 0.6);
     lockInSubmission("Drawing Sent!", "Your drawing has been sent to everyone's screens!");
-    await updateGameState({ pictionaryDrawing: drawingData });
-    await submitResponse(currentState.roundId, "pictionary", { role: "artist", drawingData });
+    try {
+      await updateGameState({ pictionaryDrawing: drawingData });
+      await submitResponse(currentState.roundId, "pictionary", { role: "artist", drawingData });
+    } catch (_) { rollbackSubmission("Drawing failed to send — tap again!"); }
   });
 
   document.getElementById("btn-submit-pictionary-guess").addEventListener("click", async () => {
@@ -105,10 +129,10 @@ export function initGuest() {
     const val = document.getElementById("input-pictionary-guess").value.trim();
     if (!val || hasSubmitted || currentState?.locked) return;
     lockInSubmission("Guess Locked In!", val);
-    await submitResponse(currentState.roundId, "pictionary", { role: "guesser", textAnswer: val });
+    try { await submitResponse(currentState.roundId, "pictionary", { role: "guesser", textAnswer: val }); }
+    catch (_) { rollbackSubmission("Guess failed to send — tap again!"); }
   });
 }
-
 function updatePanelVisibility(autoExpandArtist = false) {
   if (!currentState) return;
   const mode = currentState.mode;
@@ -145,27 +169,31 @@ export function renderGuestState(state) {
   currentState = state;
   updateLiveScoreBar(state.scores || {});
   let autoExpandArtist = false;
+
   if (state.roundId !== lastRoundId) {
     lastRoundId = state.roundId;
     lastDrawingRoundId = null;
-    hasSubmitted = false;
-    submittedSummary = "";
     resetInputs();
-    autoExpandArtist = state.mode === "pictionary";
-    if (prevRoundId !== null && state.mode !== "lobby") vibrate([80, 50, 80]);
-  } else if (state.unlockedAt && state.unlockedAt !== lastUnlockedAt && !state.locked) {
-    lastUnlockedAt = state.unlockedAt;
-    hasSubmitted = false;
-    submittedSummary = "";
-    resetInputs();
-    autoExpandArtist = state.mode === "pictionary";
+    const saved = loadSubmission(state.roundId);
+    if (saved) {
+      hasSubmitted = true;
+      submittedSummary = saved.preview;
+      if (state.mode !== "lobby" && state.mode !== "buzzer") {
+        document.getElementById("sent-heading").textContent = saved.heading;
+        document.getElementById("sent-preview").textContent = saved.preview;
+      }
+    } else {
+      hasSubmitted = false;
+      submittedSummary = "";
+      autoExpandArtist = state.mode === "pictionary";
+      if (prevRoundId !== null && state.mode !== "lobby") vibrate([80, 50, 80]);
+    }
   }
-  if (state.unlockedAt) lastUnlockedAt = state.unlockedAt;
 
   const { id } = getPlayerProfile();
   if (state.mode === "pictionary" && state.pictionaryDrawing && lastDrawingRoundId !== state.roundId && state.pictionaryArtistId !== id) {
     lastDrawingRoundId = state.roundId;
-    vibrate([70, 40, 70]);
+    if (!hasSubmitted) vibrate([70, 40, 70]);
   }
 
   const badgeEl = document.getElementById("guest-mode-badge");
@@ -181,6 +209,7 @@ export function renderGuestState(state) {
   const canGuess = Boolean(state.pictionaryDrawing) && !locked;
   const buzzerBtn = document.getElementById("btn-buzzer");
   buzzerBtn.disabled = locked || hasSubmitted;
+  document.getElementById("buzzer-sent-box").classList.toggle("hidden", !hasSubmitted);
   if (hasSubmitted) {
     buzzerBtn.classList.add("buzzed"); buzzerBtn.classList.remove("locked"); buzzerBtn.textContent = "BUZZED!";
   } else if (locked) {
@@ -199,9 +228,8 @@ export function renderGuestState(state) {
 
   if (locked && !hasSubmitted) setStatus("Round locked by Host!");
   else if (!locked && !hasSubmitted) setStatus("");
-  else if (hasSubmitted && submittedSummary) setStatus("Submitted ✅");
+  else if (hasSubmitted && submittedSummary) setStatus(state.mode === "buzzer" ? "Buzzed in!" : "Submitted ✅");
 }
-
 export function updateLiveScoreBar(scoresMap) {
   const { id, name, avatar } = getPlayerProfile();
   const bar = document.getElementById("live-scorebar");
@@ -234,6 +262,7 @@ export function updateLiveScoreBar(scoresMap) {
     ? entries.map((p, i) => `<div class="score-item ${p.id === id ? "me" : ""}"><span><strong>#${i + 1} ${esc(p.avatar)} ${esc(p.name)}</strong></span><span class="gold-text"><strong>${p.score} pts</strong></span></div>`).join("")
     : `<p class="muted">Waiting for players to join...</p>`;
 }
+
 function setStatus(msg) { document.getElementById("guest-status-msg").textContent = msg; }
 
 function resetInputs() {
@@ -247,7 +276,6 @@ function resetInputs() {
   document.getElementById("input-pictionary-guess").value = "";
   clearCanvas();
 }
-
 function clearCanvas() { strokes = []; redrawCanvas(); }
 
 function redrawCanvas() {
