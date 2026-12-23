@@ -1,4 +1,4 @@
-import { getPlayerProfile, submitResponse, updateGameState } from "./state.js?v=8";
+import { getPlayerProfile, submitResponse, updateGameState } from "./state.js?v=9";
 
 const MODE_TITLES = {
   buzzer: "Speed Buzzer",
@@ -233,7 +233,7 @@ export function renderGuestState(state) {
 export function updateLiveScoreBar(scoresMap) {
   const { id, name, avatar } = getPlayerProfile();
   const bar = document.getElementById("live-scorebar");
-  if (!name) { bar.classList.add("hidden"); return; }
+  if (!name) { bar.classList.add("hidden"); lastKnownScore = null; return; }
   bar.classList.remove("hidden");
 
   const entries = Object.entries(scoresMap)
@@ -252,7 +252,7 @@ export function updateLiveScoreBar(scoresMap) {
     setTimeout(() => bar.classList.remove("pulse"), 700);
     showScoreToast(myScore - lastKnownScore, myScore);
   }
-  lastKnownScore = myScore;
+  if (idx >= 0) lastKnownScore = myScore;
   document.getElementById("scorebar-leader").textContent =
     entries.length > 0 && entries[0].score > 0
       ? (entries[0].id === id ? "👑 Leading!" : `👑 ${entries[0].avatar} ${entries[0].name} (${entries[0].score})`)

@@ -1,6 +1,6 @@
-import { getPlayerProfile, clearPlayerProfile, registerPlayer, subscribeGameState } from "./state.js?v=8";
-import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js?v=8";
-import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js?v=8";
+import { getPlayerProfile, clearPlayerProfile, registerPlayer, subscribeGameState } from "./state.js?v=9";
+import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js?v=9";
+import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js?v=9";
 
 let isHost = sessionStorage.getItem("xmas_is_host") === "1";
 let latestScores = {};

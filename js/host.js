@@ -1,8 +1,8 @@
-import { HOST_PIN } from "./firebase-config.js?v=8";
+import { HOST_PIN } from "./firebase-config.js?v=9";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
-} from "./state.js?v=8";
+} from "./state.js?v=9";
 
 const MODE_LABELS = {
   lobby: "Lobby",
@@ -20,8 +20,12 @@ let pendingKickPlayer = null;
 let pendingRoundPatch = null;
 let soundEnabled = localStorage.getItem("xmas_host_sound") !== "0";
 let audioCtx = null;
-let chimedRoundId = null;
+let seenSubKeys = new Set();
 let hostError = "";
+
+function getSubKey(s) {
+  return `${s.roundId}:${s.playerId}:${s.role || s.mode || ""}`;
+}
 
 function getSubTime(s) {
   return Number(s?.submittedAt?.toMillis?.() ?? s?.clientTime) || 0;
@@ -41,20 +45,24 @@ function playBellChime() {
   try {
     unlockAudio();
     if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    [1318.5, 1975.5].forEach((freq, idx) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now + idx * 0.11);
-      osc.stop(now + idx * 0.11 + 0.8);
-    });
+    const trigger = () => {
+      const now = audioCtx.currentTime;
+      [1318.5, 1975.5].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 0.8);
+      });
+    };
+    if (audioCtx.state === "suspended") audioCtx.resume().then(trigger).catch(() => {});
+    else trigger();
   } catch (_) {}
 }
 
@@ -84,7 +92,6 @@ function buildRoundPayload(mode, title) {
 }
 
 async function applyRoundPatch(patch) {
-  chimedRoundId = null;
   hostError = "";
   liveState = { ...liveState, ...patch };
   updateHostControlsVisibility();
@@ -96,6 +103,7 @@ async function applyRoundPatch(patch) {
     renderFeed();
   }
 }
+
 function updateHostControlsVisibility() {
   const isLobbySelected = selectedMode === "lobby";
   const isLiveGame = liveState.mode !== "lobby";
@@ -164,6 +172,7 @@ export function initHost() {
         : `Switch from ${fromLabel} to ${toLabel}? Any current round responses will be cleared.`;
     document.getElementById("modal-confirm-mode").classList.remove("hidden");
   });
+
   document.getElementById("btn-cancel-mode").addEventListener("click", () => {
     pendingRoundPatch = null;
     document.getElementById("modal-confirm-mode").classList.add("hidden");
@@ -193,9 +202,7 @@ export function initHost() {
 
   document.getElementById("btn-toggle-lock").addEventListener("click", async () => {
     unlockAudio();
-    const nextLocked = !liveState.locked;
-    const patch = { locked: nextLocked };
-    await updateGameState(patch);
+    await updateGameState({ locked: !liveState.locked });
   });
 
   document.getElementById("btn-toggle-reveal").addEventListener("click", async () => {
@@ -241,12 +248,14 @@ export function initHost() {
     await kickPlayer(idToKick);
   });
 }
+
 export function verifyPin(pin) {
   return pin === HOST_PIN;
 }
 
 export function enterHostMode() {
   let initialSnap = true;
+  seenSubKeys.clear();
   subscribeHostCollections(
     (list) => {
       players = list;
@@ -261,8 +270,18 @@ export function enterHostMode() {
       hostError = "";
       if (initialSnap) {
         initialSnap = false;
-        const existing = list.filter((s) => s.roundId === liveState.roundId);
-        if (existing.length > 0) chimedRoundId = liveState.roundId;
+        list.forEach((s) => seenSubKeys.add(getSubKey(s)));
+      } else if (liveState.mode !== "lobby") {
+        const newSubs = list.filter(
+          (s) => s.roundId === liveState.roundId && !seenSubKeys.has(getSubKey(s))
+        );
+        list.forEach((s) => seenSubKeys.add(getSubKey(s)));
+        newSubs.forEach((_, idx) => {
+          if (idx === 0) playBellChime();
+          else setTimeout(playBellChime, idx * 220);
+        });
+      } else {
+        list.forEach((s) => seenSubKeys.add(getSubKey(s)));
       }
       renderFeed();
     },
@@ -335,10 +354,6 @@ function renderFeed() {
         <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
       </div>`;
     }).join("");
-    if (chimedRoundId !== liveState.roundId) {
-      chimedRoundId = liveState.roundId;
-      playBellChime();
-    }
     return;
   }
 
