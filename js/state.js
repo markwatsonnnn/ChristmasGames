@@ -1,4 +1,4 @@
-import { db } from "./firebase-config.js";
+import { db } from "./firebase-config.js?v=7";
 import {
   doc, collection, getDoc, setDoc, updateDoc, deleteDoc, deleteField,
   onSnapshot, serverTimestamp, increment
@@ -53,18 +53,22 @@ export async function registerPlayer(name, avatar = "🎅") {
 
   return { id, name: clean, avatar, score: existingScore };
 }
-export function subscribeGameState(callback) {
-  return onSnapshot(doc(db, "game", "currentState"), (snap) => {
-    callback(snap.exists() ? snap.data() : {
-      mode: "lobby",
-      roundId: "init",
-      roundTitle: "Waiting for Host...",
-      locked: false,
-      revealed: false,
-      scores: {},
-      kicked: {}
-    });
-  });
+export function subscribeGameState(callback, onError) {
+  return onSnapshot(
+    doc(db, "game", "currentState"),
+    (snap) => {
+      callback(snap.exists() ? snap.data() : {
+        mode: "lobby",
+        roundId: "init",
+        roundTitle: "Waiting for Host...",
+        locked: false,
+        revealed: false,
+        scores: {},
+        kicked: {}
+      });
+    },
+    (err) => { if (onError) onError(err); }
+  );
 }
 
 export async function submitResponse(roundId, mode, payload) {
@@ -101,14 +105,18 @@ export async function syncScoresToGameState(players) {
 let unsubPlayers = null;
 let unsubSubs = null;
 
-export function subscribeHostCollections(onPlayers, onSubmissions) {
+export function subscribeHostCollections(onPlayers, onSubmissions, onError) {
   unsubscribeHostCollections();
-  unsubPlayers = onSnapshot(collection(db, "players"), (snap) => {
-    onPlayers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  });
-  unsubSubs = onSnapshot(collection(db, "submissions"), (snap) => {
-    onSubmissions(snap.docs.map((d) => d.data()));
-  });
+  unsubPlayers = onSnapshot(
+    collection(db, "players"),
+    (snap) => onPlayers(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    (err) => { if (onError) onError(err); }
+  );
+  unsubSubs = onSnapshot(
+    collection(db, "submissions"),
+    (snap) => onSubmissions(snap.docs.map((d) => d.data())),
+    (err) => { if (onError) onError(err); }
+  );
 }
 
 export function unsubscribeHostCollections() {

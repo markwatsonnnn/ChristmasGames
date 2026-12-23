@@ -1,6 +1,6 @@
-import { getPlayerProfile, clearPlayerProfile, registerPlayer, subscribeGameState } from "./state.js";
-import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js";
-import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js";
+import { getPlayerProfile, clearPlayerProfile, registerPlayer, subscribeGameState } from "./state.js?v=7";
+import { initGuest, renderGuestState, updateLiveScoreBar, getSelectedAvatar } from "./guest.js?v=7";
+import { initHost, verifyPin, enterHostMode, exitHostMode, syncHostGameState } from "./host.js?v=7";
 
 let isHost = sessionStorage.getItem("xmas_is_host") === "1";
 let latestScores = {};
@@ -29,10 +29,7 @@ initGuest();
 initHost();
 
 const profile = getPlayerProfile();
-if (profile.name) {
-  updateLiveScoreBar(latestScores);
-}
-
+if (profile.name) updateLiveScoreBar(latestScores);
 if (isHost) setHostActive(true);
 else showView(profile.name ? "view-guest" : "view-join");
 
@@ -66,18 +63,23 @@ document.getElementById("btn-unlock-host").addEventListener("click", () => {
   }
 });
 
-subscribeGameState((state) => {
-  const current = getPlayerProfile();
-  const kickedAt = state.kicked?.[current.id];
-  if (current.name && kickedAt && kickedAt > current.joinedAt) {
-    clearPlayerProfile();
-    document.getElementById("live-scorebar").classList.add("hidden");
-    document.getElementById("input-player-name").value = "";
-    document.getElementById("join-notice").classList.remove("hidden");
-    if (!isHost) showView("view-join");
+subscribeGameState(
+  (state) => {
+    const current = getPlayerProfile();
+    const kickedAt = state.kicked?.[current.id];
+    if (current.name && kickedAt && kickedAt > current.joinedAt) {
+      clearPlayerProfile();
+      document.getElementById("live-scorebar").classList.add("hidden");
+      document.getElementById("input-player-name").value = "";
+      document.getElementById("join-notice").classList.remove("hidden");
+      if (!isHost) showView("view-join");
+    }
+    latestScores = state.scores || {};
+    renderGuestState(state);
+    syncHostGameState(state);
+  },
+  (err) => {
+    const el = document.getElementById("guest-status-msg");
+    if (el) el.textContent = `Connection issue: ${err?.message || err}`;
   }
-
-  latestScores = state.scores || {};
-  renderGuestState(state);
-  syncHostGameState(state);
-});
+);

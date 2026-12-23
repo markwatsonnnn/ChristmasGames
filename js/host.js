@@ -1,8 +1,8 @@
-import { HOST_PIN } from "./firebase-config.js";
+import { HOST_PIN } from "./firebase-config.js?v=7";
 import {
   updateGameState, subscribeHostCollections, unsubscribeHostCollections,
   adjustPlayerScore, syncScoresToGameState, resetAllScores, kickPlayer
-} from "./state.js";
+} from "./state.js?v=7";
 
 const MODE_LABELS = {
   lobby: "Lobby",
@@ -21,32 +21,41 @@ let pendingRoundPatch = null;
 let soundEnabled = localStorage.getItem("xmas_host_sound") !== "0";
 let audioCtx = null;
 let chimedRoundId = null;
+let hostError = "";
+
+function getSubTime(s) {
+  return Number(s?.submittedAt?.toMillis?.() ?? s?.clientTime) || 0;
+}
 
 function unlockAudio() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!audioCtx) audioCtx = new Ctx();
-  if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch (_) {}
 }
 
 function playBellChime() {
   if (!soundEnabled) return;
-  unlockAudio();
-  if (!audioCtx) return;
-  const now = audioCtx.currentTime;
-  [1318.5, 1975.5].forEach((freq, idx) => {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(freq, now + idx * 0.11);
-    gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-    gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now + idx * 0.11);
-    osc.stop(now + idx * 0.11 + 0.8);
-  });
+  try {
+    unlockAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    [1318.5, 1975.5].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.11 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.75);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.8);
+    });
+  } catch (_) {}
 }
 
 function updateSoundButton() {
@@ -72,6 +81,20 @@ function buildRoundPayload(mode, title) {
     payload.pictionaryPrompt = document.getElementById("host-pictionary-prompt").value.trim();
   }
   return payload;
+}
+
+async function applyRoundPatch(patch) {
+  chimedRoundId = null;
+  hostError = "";
+  liveState = { ...liveState, ...patch };
+  updateHostControlsVisibility();
+  renderFeed();
+  try {
+    await updateGameState(patch);
+  } catch (err) {
+    hostError = `Could not update round: ${err?.message || err}`;
+    renderFeed();
+  }
 }
 function updateHostControlsVisibility() {
   const isLobbySelected = selectedMode === "lobby";
@@ -152,7 +175,7 @@ export function initHost() {
     if (!pendingRoundPatch) return;
     const patch = pendingRoundPatch;
     pendingRoundPatch = null;
-    await updateGameState(patch);
+    await applyRoundPatch(patch);
   });
 
   document.getElementById("btn-next-question").addEventListener("click", async () => {
@@ -160,8 +183,10 @@ export function initHost() {
     if (liveState.mode === "lobby") return;
     const titleInput = document.getElementById("host-round-title").value.trim();
     const title = titleInput || liveState.roundTitle || MODE_LABELS[liveState.mode];
-    await updateGameState(buildRoundPayload(liveState.mode, title));
     const btn = document.getElementById("btn-next-question");
+    btn.disabled = true;
+    await applyRoundPatch(buildRoundPayload(liveState.mode, title));
+    btn.disabled = false;
     btn.textContent = "Cleared!";
     setTimeout(() => { btn.textContent = "Next Question"; }, 850);
   });
@@ -234,11 +259,16 @@ export function enterHostMode() {
     },
     (list) => {
       submissions = list;
+      hostError = "";
       if (initialSnap) {
         initialSnap = false;
         const existing = list.filter((s) => s.roundId === liveState.roundId);
         if (existing.length > 0) chimedRoundId = liveState.roundId;
       }
+      renderFeed();
+    },
+    (err) => {
+      hostError = `Firestore error: ${err?.message || err}`;
       renderFeed();
     }
   );
@@ -269,6 +299,7 @@ function renderArtistDropdown() {
 function renderFeed() {
   const feed = document.getElementById("host-feed");
   const waitingBar = document.getElementById("host-waiting-bar");
+  const errorBanner = hostError ? `<div class="notice-banner">⚠️ ${esc(hostError)}</div>` : "";
   const roundSubs = submissions.filter((s) => s.roundId === liveState.roundId);
   document.getElementById("host-submission-count").textContent =
     players.length ? `${roundSubs.length} / ${players.length}` : `${roundSubs.length}`;
@@ -294,24 +325,21 @@ function renderFeed() {
 
   if (liveState.mode === "buzzer") {
     if (!roundSubs.length) {
-      feed.innerHTML = `<p class="muted">Waiting for the first buzz...</p>`;
+      feed.innerHTML = errorBanner + `<p class="muted">Waiting for the first buzz...</p>`;
       return;
     }
-    if (chimedRoundId !== liveState.roundId) {
-      chimedRoundId = liveState.roundId;
-      playBellChime();
-    }
-    const sorted = [...roundSubs].sort((a, b) =>
-      (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime)
-    );
-    const first = sorted[0].submittedAt?.toMillis?.() ?? sorted[0].clientTime;
-    feed.innerHTML = sorted.map((s, i) => {
-      const t = s.submittedAt?.toMillis?.() ?? s.clientTime;
-      const delta = i === 0 ? "FIRST!" : `+${((t - first) / 1000).toFixed(2)}s`;
+    const sorted = [...roundSubs].sort((a, b) => getSubTime(a) - getSubTime(b));
+    const first = getSubTime(sorted[0]);
+    feed.innerHTML = errorBanner + sorted.map((s, i) => {
+      const delta = i === 0 ? "FIRST!" : `+${((getSubTime(s) - first) / 1000).toFixed(2)}s`;
       return `<div class="feed-item ${i === 0 ? "winner" : ""}">
         <strong>#${i + 1} ${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}</strong> — <span class="gold-text">${delta}</span>
       </div>`;
     }).join("");
+    if (chimedRoundId !== liveState.roundId) {
+      chimedRoundId = liveState.roundId;
+      playBellChime();
+    }
     return;
   }
 
@@ -320,9 +348,9 @@ function renderFeed() {
     const drawingData = artistSub?.drawingData || liveState.pictionaryDrawing;
     const guesses = roundSubs
       .filter((s) => s.role === "guesser" || typeof s.textAnswer === "string")
-      .sort((a, b) => (a.submittedAt?.toMillis?.() ?? a.clientTime) - (b.submittedAt?.toMillis?.() ?? b.clientTime));
+      .sort((a, b) => getSubTime(a) - getSubTime(b));
 
-    let html = "";
+    let html = errorBanner;
     if (liveState.pictionaryPrompt) {
       html += `<div class="feed-item"><strong>🎨 Secret Prompt:</strong> <span class="gold-text">${esc(liveState.pictionaryPrompt)}</span></div>`;
     }
@@ -337,10 +365,9 @@ function renderFeed() {
     } else if (guesses.length && !liveState.revealed) {
       html += `<p class="muted">${guesses.length} guess(es) locked in fastest-first. Tap <strong>Reveal</strong> to view them!</p>`;
     } else if (guesses.length) {
-      const firstT = guesses[0].submittedAt?.toMillis?.() ?? guesses[0].clientTime;
+      const firstT = getSubTime(guesses[0]);
       html += guesses.map((g, i) => {
-        const t = g.submittedAt?.toMillis?.() ?? g.clientTime;
-        const delta = i === 0 ? "1st" : `+${((t - firstT) / 1000).toFixed(2)}s`;
+        const delta = i === 0 ? "1st" : `+${((getSubTime(g) - firstT) / 1000).toFixed(2)}s`;
         return `<div class="feed-item"><strong>#${i + 1} (${delta}) ${esc(g.playerAvatar || "🎅")} ${esc(g.playerName)}:</strong> ${esc(g.textAnswer || "")}</div>`;
       }).join("");
     }
@@ -349,17 +376,15 @@ function renderFeed() {
   }
 
   if (!roundSubs.length) {
-    feed.innerHTML = `<p class="muted">No submissions yet for this round.</p>`;
+    feed.innerHTML = errorBanner + `<p class="muted">No submissions yet for this round.</p>`;
     return;
   }
-
   if (!liveState.revealed) {
-    feed.innerHTML = `<p class="muted">${roundSubs.length} locked in. Tap <strong>Reveal</strong> to show answers!</p>`;
+    feed.innerHTML = errorBanner + `<p class="muted">${roundSubs.length} locked in. Tap <strong>Reveal</strong> to show answers!</p>`;
     return;
   }
-
   if (liveState.mode === "trivia") {
-    feed.innerHTML = roundSubs.map((s) => `
+    feed.innerHTML = errorBanner + roundSubs.map((s) => `
       <div class="feed-item"><strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> ${esc(s.textAnswer || "")}</div>
     `).join("");
   } else if (liveState.mode === "price") {
@@ -374,7 +399,7 @@ function renderFeed() {
         if (diff < bestDiff) { bestDiff = diff; winnerId = s.playerId; }
       });
     }
-    feed.innerHTML = roundSubs.map((s) => `
+    feed.innerHTML = errorBanner + roundSubs.map((s) => `
       <div class="feed-item ${s.playerId === winnerId ? "winner" : ""}">
         <strong>${esc(s.playerAvatar || "🎅")} ${esc(s.playerName)}:</strong> $${Number(s.numericGuess).toFixed(2)}
       </div>
